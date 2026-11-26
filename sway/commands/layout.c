@@ -158,6 +158,7 @@ struct cmd_results *cmd_layout(int argc, char **argv) {
 				"Unable to change layout of floating windows");
 	}
 
+	bool flattened = false;
 	// Operate on parent container, like i3.
 	if (container) {
 		container = container->pending.parent;
@@ -173,6 +174,7 @@ struct cmd_results *cmd_layout(int argc, char **argv) {
 				container_replace(container, child);
 				container_begin_destroy(container);
 				container = parent;
+				flattened = true;
 			}
 		}
 	}
@@ -193,14 +195,18 @@ struct cmd_results *cmd_layout(int argc, char **argv) {
 				workspace->layout, workspace->prev_split_layout,
 				workspace->output);
 	}
+	struct cmd_results *invalid = NULL;
 	if (new_layout == L_NONE) {
-		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
+		invalid = cmd_results_new(CMD_INVALID, "%s", expected_syntax);
+	} else if (new_layout == L_DESKS && new_layout != old_layout) {
+		invalid = check_desks_target(container, workspace);
 	}
-	if (new_layout == L_DESKS && new_layout != old_layout) {
-		struct cmd_results *error = check_desks_target(container, workspace);
-		if (error) {
-			return error;
+	if (invalid) {
+		if (flattened) {
+			// The tree has changed all the same
+			arrange_workspace(workspace);
 		}
+		return invalid;
 	}
 	if (new_layout != old_layout) {
 		if (container) {
