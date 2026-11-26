@@ -223,6 +223,15 @@ def workspace(tree, name="1"):
 		and n.get("name") == name)
 
 
+def desks_of(tree, ws="1"):
+	return find_all(workspace(tree, ws), lambda n: n.get("layout") == "desks")
+
+
+def desk_names(tree, ws="1"):
+	(desks,) = desks_of(tree, ws)
+	return [d["desk"]["name"] for d in desks["nodes"]]
+
+
 def shape(node):
 	"""Compact layout string, e.g. "desks[tabbed[a b] tabbed[c]]"."""
 	if node.get("pid"):

@@ -1,0 +1,227 @@
+import time
+import unittest
+
+from swaytest import (SwayTestCase, desk_names, desks_of, find_by_id,
+	focused, parent_of, workspace)
+
+SIDEBAR = 200
+
+
+class DesksTest(SwayTestCase):
+	extra_config = ("workspace_layout tabbed\n"
+		"hide_edge_borders --i3 none\n"
+		"desk_sidebar_width %d\n" % SIDEBAR)
+
+	def focused_desk_name(self):
+		tree = self.sway.tree()
+		node = focused(tree)
+		while "desk" not in node:
+			node = parent_of(tree, node["id"])
+		return node["desk"]["name"]
+
+	def test_layout_desks_wraps_each_window(self):
+		self.sway.spawn("a")
+		self.sway.spawn("b")
+		self.sway.cmd("layout desks")
+		self.assertEqual(self.ws_shape(), "desks[tabbed[a] tabbed[b]]")
+		self.assertEqual(desk_names(self.sway.tree()), ["a", "b"])
+
+	def test_desk_new_on_empty_workspace(self):
+		self.sway.cmd("desk new")
+		self.assertEqual(self.ws_shape(), "tabbed[desks[tabbed[]]]")
+		self.assertEqual(desk_names(self.sway.tree()), [None])
+		self.sway.spawn("a")
+		self.assertEqual(self.ws_shape(), "tabbed[desks[tabbed[a]]]")
+		self.sway.spawn("b")
+		self.assertEqual(self.ws_shape(), "tabbed[desks[tabbed[a b]]]")
+
+	def test_desk_new_goes_next_to_focused_window(self):
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.assertEqual(self.ws_shape(), "tabbed[a desks[tabbed[b]]]")
+
+	def test_desk_new_appends_to_existing_desks(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("focus desk 1")
+		self.sway.cmd("desk new")
+		self.sway.spawn("c")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[a] tabbed[b] tabbed[c]]]")
+
+	def test_empty_desk_disappears_when_left(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.assertEqual(len(desk_names(self.sway.tree())), 2)
+		self.sway.cmd("focus desk prev")
+		self.assertEqual(self.ws_shape(), "tabbed[desks[tabbed[a]]]")
+
+	def test_last_window_closed_keeps_desk_until_left(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("[title=b] kill")
+		self.sway.wait_for(lambda t: len(desk_names(t)) == 2
+			and desk_names(t)[1] is None, "desk b to empty")
+		self.assertEqual(focused(self.sway.tree()).get("desk"),
+			{"name": None, "name_is_manual": False})
+		self.sway.cmd("focus desk 1")
+		self.assertEqual(self.ws_shape(), "tabbed[desks[tabbed[a]]]")
+
+	def test_exec_lands_in_desk_it_was_launched_from(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.exec_window("late")
+		self.sway.cmd("focus desk 1")
+		tree = self.sway.wait_for(lambda t: "late" in str(desk_names(t)),
+			"window to map")
+		self.assertEqual(desk_names(tree), ["a", "late"])
+		self.assertEqual(self.focused_desk_name(), "a")
+
+	def test_rename(self):
+		self.sway.cmd("desk new Review")
+		self.sway.spawn("a")
+		self.assertEqual(desk_names(self.sway.tree()), ["Review"])
+		self.sway.cmd("desk rename")
+		self.assertEqual(desk_names(self.sway.tree()), ["a"])
+		self.sway.cmd("desk rename Release prep")
+		desk = desks_of(self.sway.tree())[0]["nodes"][0]
+		self.assertEqual(desk["desk"],
+			{"name": "Release prep", "name_is_manual": True})
+
+	def test_focus_directions(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a1")
+		self.sway.spawn("a2")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b1")
+		self.sway.cmd("focus up")
+		self.assertEqual(focused(self.sway.tree())["name"], "a2")
+		self.sway.cmd("focus left")
+		self.assertEqual(focused(self.sway.tree())["name"], "a1")
+		self.sway.cmd("focus down")
+		self.assertEqual(focused(self.sway.tree())["name"], "b1")
+		self.sway.cmd("focus desk 1")
+		self.assertEqual(focused(self.sway.tree())["name"], "a1")
+		self.sway.cmd("focus desk b1")
+		self.assertEqual(focused(self.sway.tree())["name"], "b1")
+		self.sway.cmd("focus desk next")
+		self.assertEqual(focused(self.sway.tree())["name"], "a1")
+
+	def test_move_between_desks(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.spawn("x")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("[title=x] focus")
+		self.sway.cmd("move down")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[a] tabbed[x b]]]")
+		self.sway.cmd("move down")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[a] tabbed[b] tabbed[x]]]")
+		self.sway.cmd("move up")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[a] tabbed[b x]]]")
+
+	def test_move_left_out_of_desks(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.spawn("x")
+		self.sway.cmd("focus left")
+		self.sway.cmd("move left")
+		self.assertEqual(self.ws_shape(), "tabbed[a desks[tabbed[x]]]")
+
+	def test_move_to_desk(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.spawn("x")
+		self.sway.cmd("move container to desk 1")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[a x] tabbed[b]]]")
+		self.sway.cmd("[title=x] move container to desk new")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[a] tabbed[b] tabbed[x]]]")
+		self.sway.cmd("[title=x] move container to desk a")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[a x] tabbed[b]]]")
+
+	def test_last_window_moved_away_removes_desk(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("move container to desk 1")
+		self.assertEqual(self.ws_shape(), "tabbed[desks[tabbed[a b]]]")
+
+	def test_desks_do_not_nest(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		result = self.sway.cmd_result("layout desks")
+		self.assertFalse(result[0]["success"])
+		self.sway.cmd("focus parent")
+		result = self.sway.cmd_result("move container to desk new")
+		self.assertFalse(result[0]["success"])
+
+	def test_sidebar_geometry(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.spawn("b")
+		self.sway.cmd("desk new Second")
+		self.sway.spawn("c")
+		tree = self.sway.tree()
+		desks = desks_of(tree)[0]
+		for desk in desks["nodes"]:
+			self.assertEqual(desk["rect"]["x"], desks["rect"]["x"] + SIDEBAR)
+		self.sway.screenshot("sidebar")
+		self.sway.cmd("desk sidebar toggle")
+		desk = desks_of(self.sway.tree())[0]["nodes"][0]
+		self.assertEqual(desk["rect"]["x"], desks["rect"]["x"])
+
+	def test_click_on_desk_title_switches_desk(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("seat seat0 cursor set 50 5")
+		self.sway.cmd("seat seat0 cursor press button1")
+		self.sway.cmd("seat seat0 cursor release button1")
+		self.assertEqual(focused(self.sway.tree())["name"], "a")
+
+	def test_reorder_desks(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("focus parent")
+		self.sway.cmd("move up")
+		self.assertEqual(desk_names(self.sway.tree()), ["b", "a"])
+
+	def test_container_operations_on_desks_survive(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("focus parent")
+		for command in ["floating toggle", "floating toggle",
+				"fullscreen toggle", "fullscreen toggle",
+				"move scratchpad", "scratchpad show", "floating toggle",
+				"move container to workspace 2", "workspace 2",
+				"focus child", "move container to workspace 1",
+				"workspace 1", "focus parent", "focus parent", "kill"]:
+			self.sway.cmd_result(command)
+			self.assertIsNone(self.sway.proc.poll(), command)
+		self.sway.wait_for(lambda t: not desks_of(t), "desks to close")
+
+
+if __name__ == "__main__":
+	unittest.main()
