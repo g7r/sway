@@ -334,6 +334,21 @@ void ipc_event_window(struct sway_container *window, const char *change) {
 	json_object_put(obj);
 }
 
+void ipc_event_desk(struct sway_container *desk, const char *change) {
+	if (!ipc_has_event_listeners(IPC_EVENT_DESK)) {
+		return;
+	}
+	sway_log(SWAY_DEBUG, "Sending desk::%s event", change);
+	json_object *obj = json_object_new_object();
+	json_object_object_add(obj, "change", json_object_new_string(change));
+	json_object_object_add(obj, "container",
+			ipc_json_describe_node_recursive(&desk->node));
+
+	const char *json_string = json_object_to_json_string(obj);
+	ipc_send_event(json_string, IPC_EVENT_DESK);
+	json_object_put(obj);
+}
+
 void ipc_event_barconfig_update(struct bar_config *bar) {
 	if (!ipc_has_event_listeners(IPC_EVENT_BARCONFIG_UPDATE)) {
 		return;
@@ -763,6 +778,8 @@ void ipc_client_handle_command(struct ipc_client *client, uint32_t payload_lengt
 				is_tick = true;
 			} else if (strcmp(event_type, "input") == 0) {
 				client->subscribed_events |= event_mask(IPC_EVENT_INPUT);
+			} else if (strcmp(event_type, "desk") == 0) {
+				client->subscribed_events |= event_mask(IPC_EVENT_DESK);
 			} else {
 				const char msg[] = "{\"success\": false}";
 				ipc_send_reply(client, payload_type, msg, strlen(msg));

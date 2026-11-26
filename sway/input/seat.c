@@ -1261,6 +1261,10 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 	if (last_desk && last_desk != node_get_desk_or_empty(node)) {
 		desk_consider_destroy(last_desk);
 	}
+	struct sway_container *new_desk = node_get_desk(node);
+	if (new_desk && new_desk != node_get_desk(last_focus)) {
+		ipc_event_desk(new_desk, "focus");
+	}
 	if (last_workspace) {
 		workspace_consider_destroy(last_workspace);
 	}

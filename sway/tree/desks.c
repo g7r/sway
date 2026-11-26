@@ -7,6 +7,7 @@
 #include "sway/desktop/transaction.h"
 #include "sway/input/input-manager.h"
 #include "sway/input/seat.h"
+#include "sway/ipc-server.h"
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
@@ -140,6 +141,7 @@ struct sway_container *desk_create(struct sway_container *desks) {
 	struct sway_container *desk = container_create(NULL);
 	desk->pending.layout = L_TABBED;
 	container_add_child(desks, desk);
+	ipc_event_desk(desk, "new");
 	return desk;
 }
 

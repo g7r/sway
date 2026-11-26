@@ -512,6 +512,8 @@ void container_destroy(struct sway_container *con) {
 void container_begin_destroy(struct sway_container *con) {
 	if (con->view) {
 		ipc_event_window(con, "close");
+	} else if (container_is_desk(con)) {
+		ipc_event_desk(con, "close");
 	}
 	// The workspace must have the fullscreen pointer cleared so that the
 	// seat code can find an appropriate new focus.

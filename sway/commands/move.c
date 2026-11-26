@@ -123,6 +123,7 @@ static void container_move_to_container_from_direction(
 		list_swap(desks, list_find(desks, container),
 			list_find(desks, destination));
 		container_update_representation(container);
+		ipc_event_desk(container, "move");
 		return;
 	}
 

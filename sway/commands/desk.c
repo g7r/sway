@@ -3,6 +3,7 @@
 #include <strings.h>
 #include "sway/commands.h"
 #include "sway/config.h"
+#include "sway/ipc-server.h"
 #include "sway/input/seat.h"
 #include "sway/output.h"
 #include "sway/tree/arrange.h"
@@ -90,6 +91,7 @@ static struct cmd_results *desk_rename(int argc, char **argv) {
 	free(desk->desk_name);
 	desk->desk_name = argc > 0 ? join_args(argv, argc) : NULL;
 	container_update_representation(desk);
+	ipc_event_desk(desk, "rename");
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 

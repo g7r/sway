@@ -326,7 +326,7 @@ node and will have the following properties:
 |- layout
 :  string
 :  The node's layout. It can either be _splith_, _splitv_, _stacked_,
-   _tabbed_, or _output_
+   _tabbed_, _desks_, or _output_
 |- orientation
 :  string
 :  The node's orientation. It can be _vertical_, _horizontal_, or _none_
@@ -371,6 +371,15 @@ node and will have the following properties:
 |- floating_nodes
 :  array
 :  The floating children nodes for the node
+|- props
+:  object
+:  (Only containers and windows) The properties set by _prop set_ or
+   _desk set_, as key-value strings. Omitted if there are none
+|- desk
+:  object
+:  (Only desks) _name_ is the title of the desk in the sidebar, or null for an
+   empty desk without a name; _name\_is\_manual_ tells whether it was set by
+   _desk rename_
 |- representation
 :  string
 :  (Only workspaces) A string representation of the layout of the workspace
@@ -1507,6 +1516,9 @@ available:
 |- 0x80000015
 :  input
 :  Sent when something related to input devices changes
+|- 0x8000001E
+:  desk
+:  Sent when a change involving a desk occurs
 
 
 ## 0x80000000. WORKSPACE
@@ -1677,6 +1689,8 @@ The following change types are currently available:
 :  The window's urgency hint has changed status
 |- mark
 :  A mark has been added or removed from the window
+|- prop
+:  A property of the window has been set or removed
 
 
 *Example Event:*
@@ -1903,6 +1917,37 @@ The following change types are currently available:
 	}
 }
 ```
+
+## 0x8000001E. DESK
+
+Sent whenever a change involving a desk occurs. The event consists of a single
+object with the following properties:
+
+[- *PROPERTY*
+:- *DATA TYPE*
+:- *DESCRIPTION*
+|- change
+:  string
+:[ The type of change that occurred, see below
+|- container
+:  object
+:  An object representing the affected desk
+
+The following change types are currently available:
+[- *TYPE*
+:- *DESCRIPTION*
+|- new
+:[ The desk was created
+|- close
+:  The desk was destroyed
+|- focus
+:  The desk was focused
+|- rename
+:  The desk was renamed
+|- prop
+:  A property of the desk has been set or removed
+|- move
+:  The desk has moved within its desks container
 
 # SEE ALSO
 

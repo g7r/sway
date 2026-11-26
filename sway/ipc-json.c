@@ -546,6 +546,16 @@ static void ipc_json_describe_workspace(struct sway_workspace *workspace,
 
 static void get_deco_rect(struct sway_container *c, struct wlr_box *deco_rect) {
 	enum sway_container_layout parent_layout = container_parent_layout(c);
+	if (parent_layout == L_DESKS && c->pending.parent &&
+			c->pending.fullscreen_mode == FULLSCREEN_NONE) {
+		struct sway_container *desks = c->pending.parent;
+		int sidebar = desks_sidebar_width(desks->pending.width);
+		deco_rect->x = 0;
+		deco_rect->y = container_titlebar_height() * container_sibling_index(c);
+		deco_rect->width = sidebar;
+		deco_rect->height = sidebar > 0 ? container_titlebar_height() : 0;
+		return;
+	}
 	bool tab_or_stack = (parent_layout == L_TABBED || parent_layout == L_STACKED)
 		&& !container_is_lone_tab(c);
 	if (((!tab_or_stack || container_is_floating(c)) &&
@@ -841,8 +851,13 @@ json_object *ipc_json_describe_node(struct sway_node *node) {
 		struct wlr_box deco_rect = {0, 0, 0, 0};
 		get_deco_rect(node->sway_container, &deco_rect);
 		size_t count = 1;
-		if (container_parent_layout(node->sway_container) == L_STACKED) {
+		enum sway_container_layout parent_layout =
+			container_parent_layout(node->sway_container);
+		if (parent_layout == L_STACKED) {
 			count = container_get_siblings(node->sway_container)->length;
+		} else if (parent_layout == L_DESKS) {
+			// The title is in the sidebar, beside the desk
+			count = 0;
 		}
 		box.y += deco_rect.height * count;
 		box.height -= deco_rect.height * count;
