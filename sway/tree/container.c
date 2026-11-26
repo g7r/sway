@@ -18,6 +18,7 @@
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/desks.h"
+#include "sway/tree/props.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/xdg_decoration.h"
@@ -147,8 +148,8 @@ static struct border_colors *container_get_current_colors(
 		struct sway_container *con) {
 	struct border_colors *colors;
 
-	bool urgent = con->view ?
-		view_is_urgent(con->view) : container_has_urgent_child(con);
+	bool urgent = con->view ? view_is_urgent(con->view) :
+		container_has_urgent_child(con) || container_props_urgent(con);
 	struct sway_container *active_child;
 
 	if (con->current.parent) {
@@ -288,6 +289,34 @@ static void update_rect_list(struct wlr_scene_tree *tree, pixman_region32_t *reg
 	}
 }
 
+static void arrange_stripe(struct sway_container *con, int height) {
+	const float *color =
+		container_is_desk(con) ? container_props_color(con) : NULL;
+	if (!color) {
+		if (con->title_bar.stripe) {
+			wlr_scene_node_set_enabled(&con->title_bar.stripe->node, false);
+		}
+		return;
+	}
+	if (!con->title_bar.stripe) {
+		con->title_bar.stripe = wlr_scene_rect_create(con->title_bar.tree,
+			0, 0, color);
+		if (!con->title_bar.stripe) {
+			sway_log(SWAY_ERROR, "Failed to allocate a wlr_scene_rect");
+			return;
+		}
+	}
+	float premultiplied[4] = {
+		color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3],
+	};
+	wlr_scene_rect_set_color(con->title_bar.stripe, premultiplied);
+	wlr_scene_rect_set_size(con->title_bar.stripe,
+		MIN(4, config->titlebar_h_padding), height);
+	wlr_scene_node_set_position(&con->title_bar.stripe->node, 0, 0);
+	wlr_scene_node_raise_to_top(&con->title_bar.stripe->node);
+	wlr_scene_node_set_enabled(&con->title_bar.stripe->node, true);
+}
+
 void container_arrange_title_bar(struct sway_container *con) {
 	enum alignment title_align = config->title_align;
 	int marks_buffer_width = 0;
@@ -372,6 +401,7 @@ void container_arrange_title_bar(struct sway_container *con) {
 	update_rect_list(con->title_bar.border, &border);
 	pixman_region32_fini(&border);
 
+	arrange_stripe(con, height);
 	container_update(con);
 }
 
@@ -461,6 +491,7 @@ void container_destroy(struct sway_container *con) {
 	free(con->formatted_title);
 	free(con->title_format);
 	free(con->desk_name);
+	container_free_props(con);
 	list_free(con->pending.children);
 	list_free(con->current.children);
 
@@ -635,11 +666,23 @@ static size_t append_prop(char *buffer, const char *value) {
 	}
 }
 
+static size_t parse_title_format_body(struct sway_container *container,
+		char *buffer);
+
 /**
  * Calculate and return the length of the formatted title.
  * If buffer is not NULL, also populate the buffer with the formatted title.
  */
 size_t parse_title_format(struct sway_container *container, char *buffer) {
+	size_t len = 0;
+	if (container->view || container_is_desk(container)) {
+		len += container_build_props_prefix(container, buffer);
+	}
+	return len + parse_title_format_body(container, buffer);
+}
+
+static size_t parse_title_format_body(struct sway_container *container,
+		char *buffer) {
 	if (!container->title_format || strcmp(container->title_format, "%title") == 0) {
 		if (container->view) {
 			return append_prop(buffer, view_get_title(container->view));
@@ -1174,7 +1217,7 @@ void container_floating_move_to_center(struct sway_container *con) {
 }
 
 static bool find_urgent_iterator(struct sway_container *con, void *data) {
-	return con->view && view_is_urgent(con->view);
+	return con->view ? view_is_urgent(con->view) : container_props_urgent(con);
 }
 
 bool container_has_urgent_child(struct sway_container *container) {

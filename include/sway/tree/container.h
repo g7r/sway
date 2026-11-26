@@ -80,6 +80,9 @@ struct sway_container {
 
 		struct sway_text_node *title_text;
 		struct sway_text_node *marks_text;
+
+		// Color mark of a desk in the sidebar
+		struct wlr_scene_rect *stripe;
 	} title_bar;
 
 	struct {
@@ -104,6 +107,8 @@ struct sway_container {
 
 	// The name given to a desk by `desk rename`; NULL for an automatic name
 	char *desk_name;
+
+	list_t *props; // struct sway_container_prop, NULL if none were set
 
 	// Background of the part of the desks sidebar below the desk titles
 	struct wlr_scene_rect *sidebar_background;

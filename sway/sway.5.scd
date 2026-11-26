@@ -127,6 +127,14 @@ They are expected to be used with *bindsym* or at runtime through *swaymsg*(1).
 	Gives the focused desk a name for its title in the sidebar. Without a
 	_name_, the title is the title of the first window of the desk again.
 
+*desk* set <key> <value>|next|prev
+	Sets a property of the focused desk, as *prop set* does for the focused
+	container. _next_ and _prev_ cycle through the values that *prop_style*
+	defines for the key, in config order.
+
+*desk* unset <key>
+	Removes a property of the focused desk.
+
 *desk* sidebar toggle|show|hide|width <px>
 	Hides or shows the sidebar of all desks containers, or changes its width.
 
@@ -278,6 +286,15 @@ set|plus|minus|toggle <amount>
 
 *move* [container|window] [to] mark <mark>
 	Moves the focused container to the specified mark.
+
+*prop* set <key> <value>
+	Sets a property of the focused container, such as the state of an agent
+	running in a window. Properties show in the title as their *prop_style*
+	icons, or as their values if they have no style. With criteria, the
+	property is set on the matching containers.
+
+*prop* unset <key>
+	Removes a property of the focused container.
 
 *move* [container|window] [to] desk next|prev|new|<number>|<name>
 	Moves the focused container to the end of a desk, chosen as for
@@ -734,6 +751,13 @@ The default colors are:
 	Set default border style for new floating windows. This only applies to
 	windows that are spawned in floating mode, not windows that become floating
 	afterwards.
+
+*prop_style* <key> <value> <icon> [<#RRGGBB[AA]>] [urgent]
+	Sets how a property value looks: _icon_ prefixes the title of the
+	container (an empty _icon_ hides the value), the color marks a desk in the
+	sidebar, and _urgent_ makes the container urgent while it has this value.
+	The order of the *prop_style* lines of a key is the order *desk set*
+	cycles through.
 
 *desk_sidebar_width* <px>
 	Sets the width of the sidebar of desks containers. Default is _240_.

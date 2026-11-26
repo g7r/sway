@@ -572,6 +572,7 @@ struct sway_config {
 
 	int desk_sidebar_width;
 	bool desk_sidebar_hidden;
+	list_t *prop_styles; // struct prop_style
 
 	// border colors
 	struct {

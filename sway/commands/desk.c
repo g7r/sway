@@ -8,12 +8,14 @@
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
 #include "sway/tree/desks.h"
+#include "sway/tree/props.h"
 #include "sway/tree/root.h"
 #include "sway/tree/workspace.h"
 #include "stringop.h"
 
 static const char expected_syntax[] =
 	"Expected 'desk new [<name>]' or 'desk rename [<name>]' or "
+	"'desk set <key> <value>|next|prev' or 'desk unset <key>' or "
 	"'desk sidebar toggle|show|hide|width <px>'";
 
 static void arrange_outputs(void) {
@@ -91,6 +93,48 @@ static struct cmd_results *desk_rename(int argc, char **argv) {
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 
+static struct cmd_results *desk_set(int argc, char **argv) {
+	if (argc < 2) {
+		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
+	}
+	struct sway_container *desk = target_desk();
+	if (!desk) {
+		return cmd_results_new(CMD_FAILURE, "Not in a desk");
+	}
+	const char *key = argv[0];
+	char *value = join_args(argv + 1, argc - 1);
+	if (strcasecmp(value, "next") == 0 || strcasecmp(value, "prev") == 0) {
+		const char *cycled = prop_style_cycle(key,
+			container_get_prop(desk, key), strcasecmp(value, "next") == 0);
+		if (!cycled) {
+			free(value);
+			return cmd_results_new(CMD_FAILURE,
+				"No prop_style for key '%s' to cycle through", key);
+		}
+		free(value);
+		value = strdup(cycled);
+	}
+	if (container_set_prop(desk, key, value)) {
+		container_props_changed(desk);
+	}
+	free(value);
+	return cmd_results_new(CMD_SUCCESS, NULL);
+}
+
+static struct cmd_results *desk_unset(int argc, char **argv) {
+	if (argc != 1) {
+		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
+	}
+	struct sway_container *desk = target_desk();
+	if (!desk) {
+		return cmd_results_new(CMD_FAILURE, "Not in a desk");
+	}
+	if (container_set_prop(desk, argv[0], NULL)) {
+		container_props_changed(desk);
+	}
+	return cmd_results_new(CMD_SUCCESS, NULL);
+}
+
 static struct cmd_results *desk_sidebar(int argc, char **argv) {
 	if (argc == 0) {
 		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
@@ -121,6 +165,10 @@ struct cmd_results *cmd_desk(int argc, char **argv) {
 		return desk_new(argc - 1, argv + 1);
 	} else if (strcasecmp(argv[0], "rename") == 0) {
 		return desk_rename(argc - 1, argv + 1);
+	} else if (strcasecmp(argv[0], "set") == 0) {
+		return desk_set(argc - 1, argv + 1);
+	} else if (strcasecmp(argv[0], "unset") == 0) {
+		return desk_unset(argc - 1, argv + 1);
 	} else if (strcasecmp(argv[0], "sidebar") == 0) {
 		return desk_sidebar(argc - 1, argv + 1);
 	}

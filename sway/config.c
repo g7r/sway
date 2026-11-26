@@ -26,6 +26,7 @@
 #include "sway/server.h"
 #include "sway/swaynag.h"
 #include "sway/tree/arrange.h"
+#include "sway/tree/props.h"
 #include "sway/tree/root.h"
 #include "sway/tree/workspace.h"
 #include "cairo_util.h"
@@ -166,6 +167,12 @@ void free_config(struct sway_config *config) {
 		}
 		list_free(config->criteria);
 	}
+	if (config->prop_styles) {
+		for (int i = 0; i < config->prop_styles->length; ++i) {
+			prop_style_free(config->prop_styles->items[i]);
+		}
+		list_free(config->prop_styles);
+	}
 	list_free(config->no_focus);
 	list_free(config->active_bar_modifiers);
 	list_free_items_and_destroy(config->config_chain);
@@ -220,6 +227,7 @@ static void config_defaults(struct sway_config *config) {
 	if (!(config->bars = create_list())) goto cleanup;
 	if (!(config->workspace_configs = create_list())) goto cleanup;
 	if (!(config->criteria = create_list())) goto cleanup;
+	if (!(config->prop_styles = create_list())) goto cleanup;
 	if (!(config->no_focus = create_list())) goto cleanup;
 	if (!(config->seat_configs = create_list())) goto cleanup;
 	if (!(config->output_configs = create_list())) goto cleanup;

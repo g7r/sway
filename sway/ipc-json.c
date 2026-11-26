@@ -15,6 +15,7 @@
 #include "sway/server.h"
 #include "sway/tree/container.h"
 #include "sway/tree/desks.h"
+#include "sway/tree/props.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/output.h"
@@ -728,8 +729,8 @@ static void ipc_json_describe_container(struct sway_container *c, json_object *o
 			json_object_new_string(
 				ipc_json_orientation_description(c->pending.layout)));
 
-	bool urgent = c->view ?
-		view_is_urgent(c->view) : container_has_urgent_child(c);
+	bool urgent = c->view ? view_is_urgent(c->view) :
+		container_has_urgent_child(c) || container_props_urgent(c);
 	json_object_object_add(object, "urgent", json_object_new_boolean(urgent));
 	json_object_object_add(object, "sticky", json_object_new_boolean(c->is_sticky));
 
@@ -743,6 +744,16 @@ static void ipc_json_describe_container(struct sway_container *c, json_object *o
 	// sway doesn't track if window was resized in scratchpad, so we can't use "changed"
 	json_object_object_add(object, "scratchpad_state",
 			json_object_new_string(!c->scratchpad ? "none" : "fresh"));
+
+	if (c->props && c->props->length) {
+		json_object *props = json_object_new_object();
+		for (int i = 0; i < c->props->length; i++) {
+			struct sway_container_prop *prop = c->props->items[i];
+			json_object_object_add(props, prop->key,
+					json_object_new_string(prop->value));
+		}
+		json_object_object_add(object, "props", props);
+	}
 
 	if (container_is_desk(c)) {
 		json_object *desk = json_object_new_object();

@@ -19,6 +19,7 @@
 #include "sway/tree/container.h"
 #include "sway/tree/node.h"
 #include "sway/tree/view.h"
+#include "sway/tree/props.h"
 #include "sway/tree/workspace.h"
 #include "list.h"
 #include "util.h"
@@ -819,7 +820,7 @@ struct sway_output *workspace_output_get_highest_available(
 }
 
 static bool find_urgent_iterator(struct sway_container *con, void *data) {
-	return con->view && view_is_urgent(con->view);
+	return con->view ? view_is_urgent(con->view) : container_props_urgent(con);
 }
 
 void workspace_detect_urgent(struct sway_workspace *workspace) {

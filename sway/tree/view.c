@@ -33,6 +33,7 @@
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
 #include "sway/tree/desks.h"
+#include "sway/tree/props.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/config.h"
@@ -1250,7 +1251,8 @@ void view_set_urgent(struct sway_view *view, bool enable) {
 }
 
 bool view_is_urgent(struct sway_view *view) {
-	return view->urgent.tv_sec || view->urgent.tv_nsec;
+	return view->urgent.tv_sec || view->urgent.tv_nsec ||
+		(view->container && container_props_urgent(view->container));
 }
 
 void view_remove_saved_buffer(struct sway_view *view) {

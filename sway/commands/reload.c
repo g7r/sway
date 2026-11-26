@@ -4,11 +4,15 @@
 #include "sway/ipc-server.h"
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
+#include "sway/tree/props.h"
 #include "sway/tree/view.h"
 #include "list.h"
 #include "log.h"
 
 static void title_bar_update_iterator(struct sway_container *con, void *data) {
+	if (con->props) {
+		container_props_changed(con);
+	}
 	container_update_title_bar(con);
 }
 
