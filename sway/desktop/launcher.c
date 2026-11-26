@@ -5,6 +5,8 @@
 #include "sway/output.h"
 #include "sway/desktop/launcher.h"
 #include "sway/server.h"
+#include "sway/desktop/transaction.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/node.h"
 #include "sway/tree/container.h"
 #include "sway/tree/workspace.h"
@@ -67,6 +69,7 @@ void launcher_ctx_destroy(struct launcher_ctx *ctx) {
 	}
 	wl_list_remove(&ctx->node_destroy.link);
 	wl_list_remove(&ctx->token_destroy.link);
+	wl_list_remove(&ctx->desk_destroy.link);
 	if (ctx->seat) {
 		wl_list_remove(&ctx->seat_destroy.link);
 	}
@@ -177,8 +180,19 @@ static void ctx_handle_node_destroy(struct wl_listener *listener, void *data) {
 
 static void token_handle_destroy(struct wl_listener *listener, void *data) {
 	struct launcher_ctx *ctx = wl_container_of(listener, ctx, token_destroy);
+	struct sway_container *desk = ctx->desk;
 	ctx->token = NULL;
 	launcher_ctx_destroy(ctx);
+	if (desk && desk_consider_destroy(desk)) {
+		transaction_commit_dirty();
+	}
+}
+
+static void ctx_handle_desk_destroy(struct wl_listener *listener, void *data) {
+	struct launcher_ctx *ctx = wl_container_of(listener, ctx, desk_destroy);
+	ctx->desk = NULL;
+	wl_list_remove(&ctx->desk_destroy.link);
+	wl_list_init(&ctx->desk_destroy.link);
 }
 
 struct launcher_ctx *launcher_ctx_create(struct wlr_xdg_activation_token_v1 *token,
@@ -225,6 +239,9 @@ struct launcher_ctx *launcher_ctx_create(struct wlr_xdg_activation_token_v1 *tok
 	ctx->token_destroy.notify = token_handle_destroy;
 	wl_signal_add(&token->events.destroy, &ctx->token_destroy);
 
+	ctx->desk_destroy.notify = ctx_handle_desk_destroy;
+	wl_list_init(&ctx->desk_destroy.link);
+
 	wl_list_init(&ctx->link);
 	wl_list_insert(&server.pending_launcher_ctxs, &ctx->link);
 
@@ -258,6 +275,11 @@ struct launcher_ctx *launcher_ctx_create_internal(void) {
 	ctx->seat = seat;
 	ctx->seat_destroy.notify = launch_ctx_handle_seat_destroy;
 	wl_signal_add(&seat->wlr_seat->events.destroy, &ctx->seat_destroy);
+
+	ctx->desk = node_get_desk(seat_get_focus_inactive(seat, &ws->node));
+	if (ctx->desk) {
+		wl_signal_add(&ctx->desk->node.events.destroy, &ctx->desk_destroy);
+	}
 
 	return ctx;
 }

@@ -570,6 +570,9 @@ struct sway_config {
 	enum edge_border_smart_types hide_edge_borders_smart;
 	bool hide_lone_tab;
 
+	int desk_sidebar_width;
+	bool desk_sidebar_hidden;
+
 	// border colors
 	struct {
 		struct border_colors focused;

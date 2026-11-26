@@ -31,6 +31,7 @@
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/root.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
@@ -278,6 +279,13 @@ static void handle_seat_node_destroy(struct wl_listener *listener, void *data) {
 		next_focus = con ? &con->node : NULL;
 
 		if (next_focus == NULL && parent->type == N_WORKSPACE) {
+			next_focus = parent;
+			break;
+		}
+		// An emptied desk keeps the focus until the user leaves it
+		if (next_focus == NULL && needs_new_focus &&
+				parent->type == N_CONTAINER &&
+				container_is_desk(parent->sway_container)) {
 			next_focus = parent;
 			break;
 		}
@@ -1144,6 +1152,7 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 		node->sway_workspace : node->sway_container->pending.workspace;
 	struct sway_container *container = node->type == N_CONTAINER ?
 		node->sway_container : NULL;
+	struct sway_container *last_desk = node_get_desk(last_focus);
 
 	// Deny setting focus to a view which is hidden by a fullscreen container or global
 	if (container && container_obstructing_fullscreen_container(container)) {
@@ -1240,6 +1249,9 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 		}
 	}
 
+	if (last_desk && last_desk != node_get_desk(node)) {
+		desk_consider_destroy(last_desk);
+	}
 	if (last_workspace) {
 		workspace_consider_destroy(last_workspace);
 	}

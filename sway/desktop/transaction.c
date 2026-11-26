@@ -12,6 +12,7 @@
 #include "sway/output.h"
 #include "sway/server.h"
 #include "sway/tree/container.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/node.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
@@ -346,6 +347,28 @@ static void arrange_children(enum sway_container_layout layout, list_t *children
 
 			y += title_bar_height;
 		}
+	} else if (layout == L_DESKS) {
+		int sidebar = desks_sidebar_width(width);
+		int content_width = width - sidebar;
+		for (int i = 0; i < children->length; i++) {
+			struct sway_container *child = children->items[i];
+			bool activated = child == active;
+			int y = i * title_bar_height;
+			bool title_fits = sidebar > 0 && y + title_bar_height <= height;
+
+			arrange_title_bar(child, -sidebar, y, sidebar,
+				title_fits ? title_bar_height : 0);
+			wlr_scene_node_set_enabled(&child->border.tree->node, activated);
+			wlr_scene_node_set_enabled(&child->scene_tree->node, true);
+			wlr_scene_node_set_position(&child->scene_tree->node, sidebar, 0);
+			wlr_scene_node_reparent(&child->scene_tree->node, content);
+
+			if (activated && content_width > 0 && height > 0) {
+				arrange_container(child, content_width, height, false, 0);
+			} else {
+				disable_container(child);
+			}
+		}
 	} else if (layout == L_VERT) {
 		int off = 0;
 		for (int i = 0; i < children->length; i++) {
@@ -381,6 +404,36 @@ static void arrange_children(enum sway_container_layout layout, list_t *children
 	} else {
 		sway_assert(false, "unreachable");
 	}
+}
+
+static void arrange_sidebar_background(struct sway_container *con,
+		int width, int height) {
+	int sidebar = con->current.layout == L_DESKS ? desks_sidebar_width(width) : 0;
+	int titles_height =
+		con->current.children->length * container_titlebar_height();
+	if (sidebar <= 0 || titles_height >= height) {
+		if (con->sidebar_background) {
+			wlr_scene_node_set_enabled(&con->sidebar_background->node, false);
+		}
+		return;
+	}
+	if (!con->sidebar_background) {
+		con->sidebar_background = wlr_scene_rect_create(con->border.tree,
+			0, 0, (float[4]){0.f, 0.f, 0.f, 1.f});
+		if (!con->sidebar_background) {
+			sway_log(SWAY_ERROR, "Failed to allocate a wlr_scene_rect");
+			return;
+		}
+	}
+	const float *color = config->border_colors.unfocused.background;
+	float premultiplied[4] = {
+		color[0] * color[3], color[1] * color[3], color[2] * color[3], color[3],
+	};
+	wlr_scene_rect_set_color(con->sidebar_background, premultiplied);
+	wlr_scene_rect_set_size(con->sidebar_background,
+		sidebar, height - titles_height);
+	wlr_scene_node_set_position(&con->sidebar_background->node, 0, titles_height);
+	wlr_scene_node_set_enabled(&con->sidebar_background->node, true);
 }
 
 static void arrange_container(struct sway_container *con,
@@ -466,6 +519,7 @@ static void arrange_container(struct sway_container *con,
 		arrange_children(con->current.layout, con->current.children,
 			con->current.focused_inactive_child, con->content_tree,
 			width, height, gaps);
+		arrange_sidebar_background(con, width, height);
 	}
 }
 
@@ -479,7 +533,7 @@ static int container_get_gaps(struct sway_container *con) {
 		} else {
 			layout = ws->current.layout;
 		}
-		if (layout == L_TABBED || layout == L_STACKED) {
+		if (layout == L_TABBED || layout == L_STACKED || layout == L_DESKS) {
 			return 0;
 		}
 		temp = temp->pending.parent;

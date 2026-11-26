@@ -1,4 +1,5 @@
 #include <float.h>
+#include <stdlib.h>
 #include <strings.h>
 #include <wlr/types/wlr_output_layout.h>
 #include "log.h"
@@ -8,6 +9,7 @@
 #include "sway/input/seat.h"
 #include "sway/output.h"
 #include "sway/tree/arrange.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/root.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
@@ -29,6 +31,7 @@ static bool get_direction_from_next_prev(struct sway_container *container,
 			break;
 		case L_VERT:
 		case L_STACKED:
+		case L_DESKS:
 			*out = WLR_DIRECTION_UP;
 			break;
 		case L_NONE:
@@ -44,6 +47,7 @@ static bool get_direction_from_next_prev(struct sway_container *container,
 			break;
 		case L_VERT:
 		case L_STACKED:
+		case L_DESKS:
 			*out = WLR_DIRECTION_DOWN;
 			break;
 		case L_NONE:
@@ -135,6 +139,12 @@ static struct sway_node *get_node_in_output_direction(
 	return &ws->node;
 }
 
+static struct sway_node *focus_inactive_view_or_self(struct sway_seat *seat,
+		struct sway_container *con) {
+	struct sway_container *view = seat_get_focus_inactive_view(seat, &con->node);
+	return view ? &view->node : &con->node;
+}
+
 static struct sway_node *node_get_in_direction_tiling(
 		struct sway_container *container, struct sway_seat *seat,
 		enum wlr_direction dir, bool descend) {
@@ -168,7 +178,8 @@ static struct sway_node *node_get_in_direction_tiling(
 				desired = idx + (dir == WLR_DIRECTION_LEFT ? -1 : 1);
 			}
 		} else {
-			if (parent_layout == L_VERT || parent_layout == L_STACKED) {
+			if (parent_layout == L_VERT || parent_layout == L_STACKED ||
+					parent_layout == L_DESKS) {
 				can_move = true;
 				desired = idx + (dir == WLR_DIRECTION_UP ? -1 : 1);
 			}
@@ -185,9 +196,7 @@ static struct sway_node *node_get_in_direction_tiling(
 						wrap_candidate = siblings->items[0];
 					}
 					if (config->focus_wrapping == WRAP_FORCE) {
-						struct sway_container *c = seat_get_focus_inactive_view(
-								seat, &wrap_candidate->node);
-						return &c->node;
+						return focus_inactive_view_or_self(seat, wrap_candidate);
 					}
 				}
 			} else {
@@ -195,9 +204,7 @@ static struct sway_node *node_get_in_direction_tiling(
 				if (!descend) {
 					return &desired_con->node;
 				} else {
-					struct sway_container *c = seat_get_focus_inactive_view(
-							seat, &desired_con->node);
-					return &c->node;
+					return focus_inactive_view_or_self(seat, desired_con);
 				}
 			}
 		}
@@ -215,9 +222,7 @@ static struct sway_node *node_get_in_direction_tiling(
 
 	// If there is a wrap candidate, return its focus inactive view
 	if (wrap_candidate) {
-		struct sway_container *wrap_inactive = seat_get_focus_inactive_view(
-				seat, &wrap_candidate->node);
-		return &wrap_inactive->node;
+		return focus_inactive_view_or_self(seat, wrap_candidate);
 	}
 
 	return NULL;
@@ -361,6 +366,36 @@ static struct cmd_results *focus_child(void) {
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }
 
+static struct cmd_results *focus_desk(int argc, char **argv) {
+	struct sway_seat *seat = config->handler_context.seat;
+	struct sway_container *con = config->handler_context.container;
+	struct sway_workspace *ws = config->handler_context.workspace;
+	if (argc == 0) {
+		return cmd_results_new(CMD_INVALID,
+			"Expected 'focus desk next|prev|<number>|<name>'");
+	}
+	struct sway_container *desks = container_get_desks(con);
+	if (!desks && ws) {
+		desks = workspace_find_desks(ws);
+	}
+	if (!desks) {
+		return cmd_results_new(CMD_FAILURE, "No desks container to focus in");
+	}
+	struct sway_container *current = container_get_desk(con);
+	if (!current || current->pending.parent != desks) {
+		current = desks_get_active_desk(seat, desks);
+	}
+	char *spec = join_args(argv, argc);
+	struct sway_container *desk = desks_find_desk(desks, current, spec);
+	free(spec);
+	if (!desk) {
+		return cmd_results_new(CMD_FAILURE, "No such desk");
+	}
+	seat_set_focus(seat, desk_get_focus_target(seat, desk));
+	seat_consider_warp_to_focus(seat);
+	return cmd_results_new(CMD_SUCCESS, NULL);
+}
+
 struct cmd_results *cmd_focus(int argc, char **argv) {
 	if (config->reading || !config->active) {
 		return cmd_results_new(CMD_DEFER, NULL);
@@ -418,6 +453,9 @@ struct cmd_results *cmd_focus(int argc, char **argv) {
 	}
 	if (strcasecmp(argv[0], "child") == 0) {
 		return focus_child();
+	}
+	if (strcasecmp(argv[0], "desk") == 0) {
+		return focus_desk(argc - 1, argv + 1);
 	}
 
 	enum wlr_direction direction = 0;

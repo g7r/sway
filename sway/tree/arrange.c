@@ -6,6 +6,7 @@
 #include <wlr/types/wlr_output_layout.h>
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
+#include "sway/tree/desks.h"
 #include "sway/output.h"
 #include "sway/tree/workspace.h"
 #include "sway/tree/view.h"
@@ -62,7 +63,7 @@ static void apply_horiz_layout(list_t *children, struct wlr_box *parent) {
 	struct sway_container *temp = child;
 	while (temp) {
 		enum sway_container_layout layout = container_parent_layout(temp);
-		if (layout == L_TABBED || layout == L_STACKED) {
+		if (layout == L_TABBED || layout == L_STACKED || layout == L_DESKS) {
 			inner_gap = 0;
 		}
 		temp = temp->pending.parent;
@@ -147,7 +148,7 @@ static void apply_vert_layout(list_t *children, struct wlr_box *parent) {
 	struct sway_container *temp = child;
 	while (temp) {
 		enum sway_container_layout layout = container_parent_layout(temp);
-		if (layout == L_TABBED || layout == L_STACKED) {
+		if (layout == L_TABBED || layout == L_STACKED || layout == L_DESKS) {
 			inner_gap = 0;
 		}
 		temp = temp->pending.parent;
@@ -212,6 +213,17 @@ static void apply_stacked_layout(list_t *children, struct wlr_box *parent) {
 	}
 }
 
+static void apply_desks_layout(list_t *children, struct wlr_box *parent) {
+	int sidebar = desks_sidebar_width(parent->width);
+	for (int i = 0; i < children->length; ++i) {
+		struct sway_container *child = children->items[i];
+		child->pending.x = parent->x + sidebar;
+		child->pending.y = parent->y;
+		child->pending.width = parent->width - sidebar;
+		child->pending.height = parent->height;
+	}
+}
+
 static void arrange_floating(list_t *floating) {
 	for (int i = 0; i < floating->length; ++i) {
 		struct sway_container *floater = floating->items[i];
@@ -234,6 +246,9 @@ static void arrange_children(list_t *children,
 		break;
 	case L_STACKED:
 		apply_stacked_layout(children, parent);
+		break;
+	case L_DESKS:
+		apply_desks_layout(children, parent);
 		break;
 	case L_NONE:
 		apply_horiz_layout(children, parent);

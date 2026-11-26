@@ -1,6 +1,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <wlr/types/wlr_cursor.h>
@@ -14,6 +15,7 @@
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/root.h"
 #include "sway/tree/workspace.h"
 #include "stringop.h"
@@ -25,7 +27,8 @@ static const char expected_syntax[] =
 	"Expected 'move <left|right|up|down> <[px] px>' or "
 	"'move [--no-auto-back-and-forth] <container|window> [to] workspace <name>' or "
 	"'move <container|window|workspace> [to] output <name|direction>' or "
-	"'move <container|window> [to] mark <mark>'";
+	"'move <container|window> [to] mark <mark>' or "
+	"'move <container|window> [to] desk next|prev|new|<number>|<name>'";
 
 static struct sway_output *output_in_direction(const char *direction_string,
 		struct sway_output *reference, int ref_lx, int ref_ly) {
@@ -84,6 +87,7 @@ static bool is_parallel(enum sway_container_layout layout,
 		return dir == WLR_DIRECTION_LEFT || dir == WLR_DIRECTION_RIGHT;
 	case L_STACKED:
 	case L_VERT:
+	case L_DESKS:
 		return dir == WLR_DIRECTION_UP || dir == WLR_DIRECTION_DOWN;
 	default:
 		return false;
@@ -112,6 +116,15 @@ static void workspace_focus_fullscreen(struct sway_workspace *workspace) {
 static void container_move_to_container_from_direction(
 		struct sway_container *container, struct sway_container *destination,
 		enum wlr_direction move_dir) {
+	if (container_is_desk(container) &&
+			destination->pending.parent == container->pending.parent) {
+		list_t *desks = container->pending.parent->pending.children;
+		list_swap(desks, list_find(desks, container),
+			list_find(desks, destination));
+		container_update_representation(container);
+		return;
+	}
+
 	if (destination->view) {
 		if (destination->pending.parent == container->pending.parent &&
 				destination->pending.workspace == container->pending.workspace) {
@@ -416,6 +429,46 @@ static bool container_move_in_direction(struct sway_container *container,
 
 static struct cmd_results *cmd_move_to_scratchpad(void);
 
+static bool is_desks(struct sway_container *con, void *data) {
+	return container_is_desks(con);
+}
+
+static struct sway_container *get_destination_desk(
+		struct sway_container *container, struct sway_workspace *workspace,
+		int argc, char **argv, struct cmd_results **result) {
+	if (container_is_desk(container) || container_is_desks(container) ||
+			container_find_child(container, is_desks, NULL)) {
+		*result = cmd_results_new(CMD_FAILURE,
+			"Desks and desks containers can't be moved into a desk");
+		return NULL;
+	}
+	struct sway_container *desks = container_get_desks(container);
+	if (!desks && workspace) {
+		desks = workspace_find_desks(workspace);
+	}
+	if (!desks) {
+		*result = cmd_results_new(CMD_FAILURE, "No desks container to move to");
+		return NULL;
+	}
+	if (strcasecmp(argv[0], "new") == 0) {
+		return desk_create(desks);
+	}
+	struct sway_container *current = container_get_desk(container);
+	if (!current || current->pending.parent != desks) {
+		current = desks_get_active_desk(config->handler_context.seat, desks);
+	}
+	char *spec = join_args(argv, argc);
+	struct sway_container *desk = desks_find_desk(desks, current, spec);
+	free(spec);
+	if (!desk) {
+		*result = cmd_results_new(CMD_FAILURE, "No such desk");
+	} else if (desk == container_get_desk(container)) {
+		*result = cmd_results_new(CMD_SUCCESS, NULL);
+		desk = NULL;
+	}
+	return desk;
+}
+
 static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 		int argc, char **argv) {
 	struct cmd_results *error = NULL;
@@ -530,6 +583,14 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 					"Mark '%s' not found", argv[1]);
 		}
 		destination = &dest_con->node;
+	} else if (strcasecmp(argv[0], "desk") == 0) {
+		struct cmd_results *result = NULL;
+		struct sway_container *desk = get_destination_desk(container,
+			workspace, argc - 1, argv + 1, &result);
+		if (!desk) {
+			return result;
+		}
+		destination = &desk->node;
 	} else {
 		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
 	}
@@ -954,6 +1015,7 @@ static const char expected_full_syntax[] = "Expected "
 	"  <name>|next|prev|next_on_output|prev_on_output|current|(number <num>)'"
 	" or 'move [window|container] [to] output <name/id>|left|right|up|down'"
 	" or 'move [window|container] [to] mark <mark>'"
+	" or 'move [window|container] [to] desk next|prev|new|<number>|<name>'"
 	" or 'move [window|container] [to] scratchpad'"
 	" or 'move workspace to [output] <name/id>|left|right|up|down'"
 	" or 'move [window|container] [to] [absolute] position <x> [px] <y> [px]'"
@@ -1012,7 +1074,8 @@ struct cmd_results *cmd_move(int argc, char **argv) {
 
 	if (strcasecmp(argv[0], "workspace") == 0 ||
 			strcasecmp(argv[0], "output") == 0 ||
-			strcasecmp(argv[0], "mark") == 0) {
+			strcasecmp(argv[0], "mark") == 0 ||
+			strcasecmp(argv[0], "desk") == 0) {
 		return cmd_move_container(no_auto_back_and_forth, argc, argv);
 	} else if (strcasecmp(argv[0], "scratchpad") == 0) {
 		return cmd_move_to_scratchpad();

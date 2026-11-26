@@ -19,6 +19,10 @@ struct launcher_ctx {
 	struct sway_node *node;
 	struct wl_listener node_destroy;
 
+	// The desk that was focused at launch; NULL if none or it is gone
+	struct sway_container *desk;
+	struct wl_listener desk_destroy;
+
 	struct wl_list link; // sway_server::pending_launcher_ctxs
 };
 

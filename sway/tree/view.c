@@ -32,6 +32,7 @@
 #include "sway/sway_text_node.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/config.h"
@@ -311,7 +312,7 @@ bool view_ancestor_is_only_visible(struct sway_view *view) {
 	struct sway_container *con = view->container;
 	while (con) {
 		enum sway_container_layout layout = container_parent_layout(con);
-		if (layout != L_TABBED && layout != L_STACKED) {
+		if (layout != L_TABBED && layout != L_STACKED && layout != L_DESKS) {
 			list_t *siblings = container_get_siblings(con);
 			if (siblings && siblings->length > 1) {
 				only_visible = false;
@@ -328,7 +329,7 @@ static bool view_is_only_visible(struct sway_view *view) {
 	struct sway_container *con = view->container;
 	while (con) {
 		enum sway_container_layout layout = container_parent_layout(con);
-		if (layout != L_TABBED && layout != L_STACKED) {
+		if (layout != L_TABBED && layout != L_STACKED && layout != L_DESKS) {
 			list_t *siblings = container_get_siblings(con);
 			if (siblings && siblings->length > 1) {
 				return false;
@@ -717,6 +718,13 @@ static bool should_focus(struct sway_view *view) {
 		return false;
 	}
 
+	// The same holds for a desk the user has switched away from
+	struct sway_container *map_desk = container_get_desk(view->container);
+	struct sway_container *prev_desk = container_get_desk(prev_con);
+	if (map_desk && prev_desk && map_desk != prev_desk) {
+		return false;
+	}
+
 	// If the view is the only one in the focused workspace, it'll get focus
 	// regardless of any no_focus criteria.
 	if (!view->container->pending.parent && !prev_con) {
@@ -828,6 +836,8 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 			view_assign_ctx(view, ctx);
 		}
 	}
+	// select_workspace() may drop the ctx
+	struct sway_container *launch_desk = view->ctx ? view->ctx->desk : NULL;
 
 	// If there is a request to be opened fullscreen on a specific output, try
 	// to honor that request. Otherwise, fallback to assigns, pid mappings,
@@ -873,6 +883,11 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 			target_sibling = node->sway_container;
 		}
 	}
+	struct sway_container *target_parent = NULL;
+	if (!fullscreen_output) {
+		desks_place_new_view(seat, ws, launch_desk, &target_sibling,
+			&target_parent);
+	}
 
 	struct wlr_ext_foreign_toplevel_handle_v1_state foreign_toplevel_state = {
 		.app_id = view_get_app_id(view),
@@ -898,7 +913,9 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 			&view->foreign_destroy);
 
 	struct sway_container *container = view->container;
-	if (target_sibling) {
+	if (target_parent) {
+		container_add_child(target_parent, container);
+	} else if (target_sibling) {
 		container_add_sibling(target_sibling, container, 1);
 	} else if (ws) {
 		container = workspace_add_tiling(ws, container);
@@ -1147,6 +1164,7 @@ void view_update_title(struct sway_view *view, bool force) {
 	}
 
 	ipc_event_window(view->container, "title");
+	desk_update_title(view->container);
 
 	if (view->foreign_toplevel && title) {
 		wlr_foreign_toplevel_handle_v1_set_title(view->foreign_toplevel, title);
@@ -1185,7 +1203,7 @@ bool view_is_visible(struct sway_view *view) {
 	struct sway_container *con = view->container;
 	while (con) {
 		enum sway_container_layout layout = container_parent_layout(con);
-		if ((layout == L_TABBED || layout == L_STACKED)
+		if ((layout == L_TABBED || layout == L_STACKED || layout == L_DESKS)
 				&& !container_is_floating(con)) {
 			struct sway_node *parent = con->pending.parent ?
 				&con->pending.parent->node : &con->pending.workspace->node;

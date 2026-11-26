@@ -113,6 +113,23 @@ They are expected to be used with *bindsym* or at runtime through *swaymsg*(1).
 *border* toggle
 	Cycles through the available border styles.
 
+*desk* new [<name>]
+	Creates an empty desk at the end of the desks container that holds the
+	focused container, or of the first desks container on the workspace, and
+	focuses it. Without any desks container on the workspace, a new one is
+	put where a new window would go. A _name_ is set as if by *desk rename*.
+
+	An empty desk lives while it is focused, or while a command run by *exec*
+	from it has not opened its window yet. The next window opens in it, so
+	_desk new; exec foot_ starts a desk with a terminal.
+
+*desk* rename [<name>]
+	Gives the focused desk a name for its title in the sidebar. Without a
+	_name_, the title is the title of the first window of the desk again.
+
+*desk* sidebar toggle|show|hide|width <px>
+	Hides or shows the sidebar of all desks containers, or changes its width.
+
 *exit*
 	Exit sway and end your Wayland session.
 
@@ -132,6 +149,10 @@ They are expected to be used with *bindsym* or at runtime through *swaymsg*(1).
 
 *focus* child
 	Moves focus to the last-focused child of the focused container.
+
+*focus* desk next|prev|<number>|<name>
+	Moves focus to the next or previous desk, to the desk with the given
+	1-based position in the sidebar, or to the desk with the given title.
 
 *focus* parent
 	Moves focus to the parent of the focused container.
@@ -175,7 +196,7 @@ set|plus|minus|toggle <amount>
 	This can also be used with criteria to set an idle inhibitor for any
 	existing window or with _for_window_ to set idle inhibitors for future windows.
 
-*layout* default|splith|splitv|stacking|tabbed
+*layout* default|splith|splitv|stacking|tabbed|desks
 	Sets the layout mode of the focused container.
 
 	When using the _stacking_ layout, only the focused window in the container is
@@ -183,6 +204,12 @@ set|plus|minus|toggle <amount>
 
 	The _tabbed_ layout is similar to _stacking_, but the windows’ list is vertically
 	split.
+
+	The _desks_ layout is similar to _stacking_, but the list of its children,
+	called desks, is a sidebar on the left of the container. A desk is always a
+	container: a window put directly into a desks container becomes a new
+	tabbed desk. Desks containers can't be nested, and a workspace itself
+	can't use the _desks_ layout.
 
 *layout* toggle [split|all]
 	Cycles the layout mode of the focused container though a preset list of
@@ -251,6 +278,10 @@ set|plus|minus|toggle <amount>
 
 *move* [container|window] [to] mark <mark>
 	Moves the focused container to the specified mark.
+
+*move* [container|window] [to] desk next|prev|new|<number>|<name>
+	Moves the focused container to the end of a desk, chosen as for
+	*focus desk*, or of a new desk.
 
 *move* [--no-auto-back-and-forth] [container|window] [to] workspace [number] <name>
 	Moves the focused container to the specified workspace. The string _number_
@@ -703,6 +734,9 @@ The default colors are:
 	Set default border style for new floating windows. This only applies to
 	windows that are spawned in floating mode, not windows that become floating
 	afterwards.
+
+*desk_sidebar_width* <px>
+	Sets the width of the sidebar of desks containers. Default is _240_.
 
 *exec* <shell command>
 	Executes _shell command_ with sh.

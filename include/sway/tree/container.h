@@ -16,6 +16,7 @@ enum sway_container_layout {
 	L_VERT,
 	L_STACKED,
 	L_TABBED,
+	L_DESKS,
 };
 
 enum sway_container_border {
@@ -100,6 +101,12 @@ struct sway_container {
 	int title_width;
 
 	char *title_format;
+
+	// The name given to a desk by `desk rename`; NULL for an automatic name
+	char *desk_name;
+
+	// Background of the part of the desks sidebar below the desk titles
+	struct wlr_scene_rect *sidebar_background;
 
 	enum sway_container_layout prev_split_layout;
 

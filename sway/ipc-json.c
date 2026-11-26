@@ -14,6 +14,7 @@
 #include "sway/ipc-json.h"
 #include "sway/server.h"
 #include "sway/tree/container.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/output.h"
@@ -54,6 +55,8 @@ static const char *ipc_json_layout_description(enum sway_container_layout l) {
 		return "tabbed";
 	case L_STACKED:
 		return "stacked";
+	case L_DESKS:
+		return "desks";
 	case L_NONE:
 		break;
 	}
@@ -740,6 +743,16 @@ static void ipc_json_describe_container(struct sway_container *c, json_object *o
 	// sway doesn't track if window was resized in scratchpad, so we can't use "changed"
 	json_object_object_add(object, "scratchpad_state",
 			json_object_new_string(!c->scratchpad ? "none" : "fresh"));
+
+	if (container_is_desk(c)) {
+		json_object *desk = json_object_new_object();
+		const char *desk_name = desk_get_name(c);
+		json_object_object_add(desk, "name",
+				desk_name ? json_object_new_string(desk_name) : NULL);
+		json_object_object_add(desk, "name_is_manual",
+				json_object_new_boolean(c->desk_name != NULL));
+		json_object_object_add(object, "desk", desk);
+	}
 
 	struct sway_node *parent = node_get_parent(&c->node);
 	struct wlr_box parent_box = {0, 0, 0, 0};

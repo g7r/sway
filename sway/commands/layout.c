@@ -5,6 +5,7 @@
 #include "sway/output.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/workspace.h"
 #include "log.h"
 
@@ -17,12 +18,14 @@ static enum sway_container_layout parse_layout_string(char *s) {
 		return L_TABBED;
 	} else if (strcasecmp(s, "stacking") == 0) {
 		return L_STACKED;
+	} else if (strcasecmp(s, "desks") == 0) {
+		return L_DESKS;
 	}
 	return L_NONE;
 }
 
 static const char expected_syntax[] =
-	"Expected 'layout default|tabbed|stacking|splitv|splith' or "
+	"Expected 'layout default|tabbed|stacking|desks|splitv|splith' or "
 	"'layout toggle [split|all]' or "
 	"'layout toggle [split|tabbed|stacking|splitv|splith] [split|tabbed|stacking|splitv|splith]...'";
 
@@ -114,6 +117,30 @@ static enum sway_container_layout get_layout(int argc, char **argv,
 	return L_NONE;
 }
 
+static bool is_desks(struct sway_container *con, void *data) {
+	return container_is_desks(con);
+}
+
+static struct cmd_results *check_desks_target(struct sway_container *container,
+		struct sway_workspace *workspace) {
+	if (!container && !config->handler_context.container) {
+		return cmd_results_new(CMD_FAILURE,
+			"Can't make an empty workspace a desks container");
+	}
+	bool nested;
+	if (container) {
+		nested = container_get_desks(container->pending.parent) ||
+			container_find_child(container, is_desks, NULL);
+	} else {
+		nested = workspace_find_desks(workspace) != NULL;
+	}
+	if (nested) {
+		return cmd_results_new(CMD_FAILURE,
+			"Desks containers can't be nested");
+	}
+	return NULL;
+}
+
 struct cmd_results *cmd_layout(int argc, char **argv) {
 	struct cmd_results *error = NULL;
 	if ((error = checkarg(argc, "layout", EXPECTED_AT_LEAST, 1))) {
@@ -136,7 +163,8 @@ struct cmd_results *cmd_layout(int argc, char **argv) {
 		container = container->pending.parent;
 		// If parent has only a singe child operate on its parent and
 		// flatten once, like i3
-		if (container && container->pending.children->length == 1) {
+		if (container && container->pending.children->length == 1 &&
+				!container_is_desk(container) && !container_is_desks(container)) {
 			// Also check grandparent to avoid restricting layouts
 			struct sway_container *parent = container->pending.parent;
 			if (parent && parent->pending.children->length == 1) {
@@ -168,9 +196,16 @@ struct cmd_results *cmd_layout(int argc, char **argv) {
 	if (new_layout == L_NONE) {
 		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
 	}
+	if (new_layout == L_DESKS && new_layout != old_layout) {
+		struct cmd_results *error = check_desks_target(container, workspace);
+		if (error) {
+			return error;
+		}
+	}
 	if (new_layout != old_layout) {
 		if (container) {
-			if (old_layout != L_TABBED && old_layout != L_STACKED) {
+			if (old_layout != L_TABBED && old_layout != L_STACKED &&
+					old_layout != L_DESKS) {
 				container->prev_split_layout = old_layout;
 			}
 			container->pending.layout = new_layout;
@@ -187,6 +222,15 @@ struct cmd_results *cmd_layout(int argc, char **argv) {
 			}
 			workspace->layout = new_layout;
 			workspace_update_representation(workspace);
+		}
+		if (new_layout == L_DESKS) {
+			list_t *children = container->pending.children;
+			for (int i = 0; i < children->length; i++) {
+				struct sway_container *child = children->items[i];
+				if (child->view) {
+					desks_wrap_view(child);
+				}
+			}
 		}
 		if (root->fullscreen_global) {
 			arrange_root();

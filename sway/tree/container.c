@@ -17,6 +17,7 @@
 #include "sway/output.h"
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "sway/xdg_decoration.h"
@@ -161,6 +162,10 @@ static struct border_colors *container_get_current_colors(
 	if (urgent) {
 		colors = &config->border_colors.urgent;
 	} else if (con->current.focused || container_is_current_parent_focused(con)) {
+		colors = &config->border_colors.focused;
+	} else if (con->current.parent &&
+			con->current.parent->current.layout == L_DESKS &&
+			con == active_child && container_has_focused_child(con)) {
 		colors = &config->border_colors.focused;
 	} else if (config->has_focused_tab_title && container_has_focused_child(con)) {
 		colors = &config->border_colors.focused_tab_title;
@@ -455,6 +460,7 @@ void container_destroy(struct sway_container *con) {
 	free(con->title);
 	free(con->formatted_title);
 	free(con->title_format);
+	free(con->desk_name);
 	list_free(con->pending.children);
 	list_free(con->current.children);
 
@@ -506,12 +512,15 @@ void container_begin_destroy(struct sway_container *con) {
 }
 
 void container_reap_empty(struct sway_container *con) {
-	if (con->view) {
+	if (con->view || con->node.destroying) {
 		return;
 	}
 	struct sway_workspace *ws = con->pending.workspace;
 	while (con) {
 		if (con->pending.children->length) {
+			return;
+		}
+		if (container_is_desk(con) && desk_is_kept(con)) {
 			return;
 		}
 		struct sway_container *parent = con->pending.parent;
@@ -527,7 +536,8 @@ struct sway_container *container_flatten(struct sway_container *container) {
 	if (container->view) {
 		return NULL;
 	}
-	while (container && container->pending.children->length == 1) {
+	while (container && container->pending.children->length == 1 &&
+			!container_is_desks(container) && !container_is_desk(container)) {
 		struct sway_container *child = container->pending.children->items[0];
 		struct sway_container *parent = container->pending.parent;
 		container_replace(container, child);
@@ -633,6 +643,8 @@ size_t parse_title_format(struct sway_container *container, char *buffer) {
 	if (!container->title_format || strcmp(container->title_format, "%title") == 0) {
 		if (container->view) {
 			return append_prop(buffer, view_get_title(container->view));
+		} else if (container_is_desk(container)) {
+			return desk_build_title(container, buffer);
 		} else {
 			return container_build_representation(container->pending.layout, container->pending.children, buffer);
 		}
@@ -650,6 +662,8 @@ size_t parse_title_format(struct sway_container *container, char *buffer) {
 		if (has_prefix(next, "%title")) {
 			if (container->view) {
 				len += append_prop(buffer, view_get_title(container->view));
+			} else if (container_is_desk(container)) {
+				len += desk_build_title(container, buffer);
 			} else {
 				len += container_build_representation(container->pending.layout, container->pending.children, buffer);
 			}
@@ -714,6 +728,10 @@ size_t container_build_representation(enum sway_container_layout layout,
 		break;
 	case L_STACKED:
 		lenient_strcat(buffer, "S[");
+		break;
+	case L_DESKS:
+		len += strlen("Desks[") - 2;
+		lenient_strcat(buffer, "Desks[");
 		break;
 	case L_NONE:
 		lenient_strcat(buffer, "D[");
@@ -1433,6 +1451,9 @@ void container_insert_child(struct sway_container *parent,
 	container_for_each_child(child, set_workspace, NULL);
 	container_handle_fullscreen_reparent(child);
 	container_update_representation(parent);
+	if (child->view && container_is_desks(parent)) {
+		desks_wrap_view(child);
+	}
 }
 
 void container_add_sibling(struct sway_container *fixed,
@@ -1448,6 +1469,9 @@ void container_add_sibling(struct sway_container *fixed,
 	container_for_each_child(active, set_workspace, NULL);
 	container_handle_fullscreen_reparent(active);
 	container_update_representation(active);
+	if (active->view && container_is_desks(active->pending.parent)) {
+		desks_wrap_view(active);
+	}
 }
 
 void container_add_child(struct sway_container *parent,
@@ -1463,6 +1487,9 @@ void container_add_child(struct sway_container *parent,
 	container_update_representation(parent);
 	node_set_dirty(&child->node);
 	node_set_dirty(&parent->node);
+	if (child->view && container_is_desks(parent)) {
+		desks_wrap_view(child);
+	}
 }
 
 void container_detach(struct sway_container *child) {
