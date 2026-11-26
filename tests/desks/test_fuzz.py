@@ -26,14 +26,18 @@ class FuzzTest(SwayTestCase):
 		seed = int(os.environ.get("SWAYTEST_SEED", "1"))
 		steps = int(os.environ.get("SWAYTEST_STEPS", "150"))
 		rng = random.Random(seed)
-		self.sway.cmd("desk new")
+		commands = COMMANDS
+		if os.environ.get("SWAYTEST_STOCK_ONLY"):
+			commands = [c for c in COMMANDS if "desk" not in c]
+		else:
+			self.sway.cmd("desk new")
 		windows = 0
 		for step in range(steps):
 			if rng.random() < 0.25:
 				windows += 1
 				self.sway.exec_window("w%d" % windows)
 			else:
-				command = rng.choice(COMMANDS)
+				command = rng.choice(commands)
 				self.sway.cmd_result(command)
 			self.assertIsNone(self.sway.proc.poll(),
 				"sway died at step %d (seed %d)" % (step, seed))
