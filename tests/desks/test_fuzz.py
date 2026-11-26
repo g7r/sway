@@ -15,12 +15,15 @@ COMMANDS = [
 	"workspace 1", "workspace 2", "layout desks", "layout tabbed",
 	"layout splith", "split none", "split v", "floating toggle",
 	"fullscreen toggle", "move scratchpad", "scratchpad show", "kill",
-	"desk sidebar toggle",
+	"desk sidebar toggle", "desk set stage next", "desk unset stage",
+	"prop set agent waiting", "prop set agent working", "prop unset agent",
 ]
 
 
 class FuzzTest(SwayTestCase):
-	extra_config = "workspace_layout tabbed\nhide_edge_borders --i3 none\n"
+	extra_config = ("workspace_layout tabbed\nhide_edge_borders --i3 none\n"
+		"prop_style stage new N\nprop_style stage impl I #e5a50a\n"
+		"prop_style agent waiting Q urgent\n")
 
 	def test_random_commands(self):
 		seed = int(os.environ.get("SWAYTEST_SEED", "1"))
