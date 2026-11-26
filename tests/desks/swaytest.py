@@ -74,6 +74,20 @@ class Ipc:
 		self.send(msg_type, payload)
 		return self.recv()[1]
 
+	def collect(self, timeout=0.3):
+		"""Events received until none arrives for `timeout` seconds."""
+		self.sock.settimeout(timeout)
+		events = []
+		try:
+			while True:
+				msg_type, payload = self.recv()
+				events.append((msg_type & 0x7fffffff, payload))
+		except socket.timeout:
+			pass
+		finally:
+			self.sock.settimeout(None)
+		return events
+
 
 class Sway:
 	"""A headless sway instance with its own sockets and config."""
@@ -107,6 +121,7 @@ class Sway:
 		self.client_env = dict(env)
 		self.client_env["WAYLAND_DISPLAY"] = self.wayland_display
 		self.clients = []
+		self.subscriptions = []
 
 	def _wait_for_display(self):
 		pattern = re.compile(r"Running compositor on wayland display '([^']+)'")
@@ -131,6 +146,8 @@ class Sway:
 			except subprocess.TimeoutExpired:
 				c.kill()
 		self.ipc.close()
+		for ipc in self.subscriptions:
+			ipc.close()
 		self.proc.terminate()
 		try:
 			self.proc.wait(timeout=5)
@@ -138,6 +155,14 @@ class Sway:
 			self.proc.kill()
 		self.log.close()
 		shutil.rmtree(self.sock_dir, ignore_errors=True)
+
+	def subscribe(self, events):
+		ipc = Ipc(self.sock_path)
+		reply = ipc.request(IPC_SUBSCRIBE, json.dumps(events))
+		if not reply.get("success"):
+			raise IpcError("subscribe failed")
+		self.subscriptions.append(ipc)
+		return ipc
 
 	def cmd(self, command):
 		"""Run a command, raise if any part of it fails."""
