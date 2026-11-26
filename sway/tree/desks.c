@@ -1,14 +1,17 @@
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include "sway/config.h"
 #include "sway/desktop/launcher.h"
+#include "sway/desktop/transaction.h"
 #include "sway/input/input-manager.h"
 #include "sway/input/seat.h"
 #include "sway/server.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
 #include "sway/tree/desks.h"
+#include "sway/tree/root.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "pango.h"
@@ -34,6 +37,14 @@ struct sway_container *node_get_desk(struct sway_node *node) {
 		return NULL;
 	}
 	return container_get_desk(node->sway_container);
+}
+
+struct sway_container *node_get_desk_or_empty(struct sway_node *node) {
+	if (node && node->type == N_CONTAINER && !node->sway_container->view &&
+			node->sway_container->pending.children->length == 0) {
+		return node->sway_container;
+	}
+	return node_get_desk(node);
 }
 
 struct sway_container *container_get_desks(struct sway_container *con) {
@@ -148,21 +159,67 @@ bool desk_is_kept(struct sway_container *desk) {
 	return false;
 }
 
-bool desk_consider_destroy(struct sway_container *desk) {
-	if (desk->node.destroying || desk->pending.children->length ||
-			!container_is_desk(desk) || desk_is_kept(desk)) {
+// Node ids of empty containers to destroy once the event at hand is handled
+static list_t *destroy_candidates;
+static struct wl_event_source *destroy_idle;
+
+static bool desk_destroy_if_unused(struct sway_container *desk) {
+	if (desk->node.destroying || desk->view || desk->pending.children->length ||
+			desk_is_kept(desk)) {
 		return false;
 	}
-	struct sway_container *desks = desk->pending.parent;
+	struct sway_container *parent = desk->pending.parent;
 	struct sway_workspace *ws = desk->pending.workspace;
 	container_begin_destroy(desk);
-	container_reap_empty(desks);
-	if (!desks->node.destroying) {
-		arrange_container(desks);
+	if (parent) {
+		container_reap_empty(parent);
+	}
+	if (parent && !parent->node.destroying) {
+		arrange_container(parent);
 	} else if (ws && !ws->node.destroying) {
-		arrange_workspace(ws);
+		workspace_consider_destroy(ws);
+		if (!ws->node.destroying) {
+			arrange_workspace(ws);
+		}
 	}
 	return true;
+}
+
+static bool has_node_id(struct sway_container *con, void *data) {
+	return con->node.id == *(size_t *)data;
+}
+
+static void handle_destroy_idle(void *data) {
+	destroy_idle = NULL;
+	bool destroyed = false;
+	while (destroy_candidates->length) {
+		size_t id = (uintptr_t)destroy_candidates->items[0];
+		list_del(destroy_candidates, 0);
+		struct sway_container *con = root_find_container(has_node_id, &id);
+		if (con && desk_destroy_if_unused(con)) {
+			destroyed = true;
+		}
+	}
+	if (destroyed) {
+		transaction_commit_dirty();
+	}
+}
+
+void desk_consider_destroy(struct sway_container *desk) {
+	if (desk->view || desk->node.destroying) {
+		return;
+	}
+	if (!destroy_candidates) {
+		destroy_candidates = create_list();
+	}
+	void *id = (void *)(uintptr_t)desk->node.id;
+	if (list_find(destroy_candidates, id) == -1) {
+		list_add(destroy_candidates, id);
+	}
+	if (!destroy_idle) {
+		destroy_idle = wl_event_loop_add_idle(server.wl_event_loop,
+			handle_destroy_idle, NULL);
+	}
 }
 
 struct sway_node *desk_get_focus_target(struct sway_seat *seat,

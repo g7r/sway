@@ -231,6 +231,11 @@ struct cmd_results *cmd_layout(int argc, char **argv) {
 					desks_wrap_view(child);
 				}
 			}
+		} else if (old_layout == L_DESKS) {
+			list_t *children = container->pending.children;
+			for (int i = children->length - 1; i >= 0; i--) {
+				desk_consider_destroy(children->items[i]);
+			}
 		}
 		if (root->fullscreen_global) {
 			arrange_root();

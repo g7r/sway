@@ -1847,8 +1847,10 @@ static void swap_focus(struct sway_container *con1,
 	}
 
 	if (root->fullscreen_global) {
+		struct sway_node *focus =
+			seat_get_focus_inactive(seat, &root->fullscreen_global->node);
 		seat_set_focus(seat,
-				seat_get_focus_inactive(seat, &root->fullscreen_global->node));
+			focus ? focus : &root->fullscreen_global->node);
 	}
 }
 

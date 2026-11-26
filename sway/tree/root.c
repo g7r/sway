@@ -195,7 +195,8 @@ void root_scratchpad_show(struct sway_container *con) {
 	set_container_transform(new_ws, con);
 
 	arrange_workspace(new_ws);
-	seat_set_focus(seat, seat_get_focus_inactive(seat, &con->node));
+	struct sway_node *focus = seat_get_focus_inactive(seat, &con->node);
+	seat_set_focus(seat, focus ? focus : &con->node);
 	if (old_ws) {
 		workspace_consider_destroy(old_ws);
 	}

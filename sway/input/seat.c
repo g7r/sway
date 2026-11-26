@@ -346,6 +346,12 @@ static struct sway_seat_node *seat_node_from_node(
 		}
 	}
 
+	if (node->destroying) {
+		// Its destroy signal has fired, nothing would remove the seat node
+		sway_log(SWAY_ERROR, "Refusing to focus a destroyed %s",
+			node_type_to_str(node->type));
+		return NULL;
+	}
 	seat_node = calloc(1, sizeof(struct sway_seat_node));
 	if (seat_node == NULL) {
 		sway_log(SWAY_ERROR, "could not allocate seat node");
@@ -1123,6 +1129,9 @@ static void set_workspace(struct sway_seat *seat,
 
 void seat_set_raw_focus(struct sway_seat *seat, struct sway_node *node) {
 	struct sway_seat_node *seat_node = seat_node_from_node(seat, node);
+	if (!seat_node) {
+		return;
+	}
 	wl_list_remove(&seat_node->link);
 	wl_list_insert(&seat->focus_stack, &seat_node->link);
 	node_set_dirty(node);
@@ -1152,7 +1161,7 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 		node->sway_workspace : node->sway_container->pending.workspace;
 	struct sway_container *container = node->type == N_CONTAINER ?
 		node->sway_container : NULL;
-	struct sway_container *last_desk = node_get_desk(last_focus);
+	struct sway_container *last_desk = node_get_desk_or_empty(last_focus);
 
 	// Deny setting focus to a view which is hidden by a fullscreen container or global
 	if (container && container_obstructing_fullscreen_container(container)) {
@@ -1249,7 +1258,7 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
 		}
 	}
 
-	if (last_desk && last_desk != node_get_desk(node)) {
+	if (last_desk && last_desk != node_get_desk_or_empty(node)) {
 		desk_consider_destroy(last_desk);
 	}
 	if (last_workspace) {

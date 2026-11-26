@@ -31,6 +31,14 @@ focus_follows_mouse no
 """
 
 
+LOG_PROBLEMS = (
+	"Refusing to focus a destroyed",
+	"ERROR: AddressSanitizer",
+	"runtime error:",
+	"[ERROR] [sway/tree/",
+)
+
+
 class IpcError(Exception):
 	pass
 
@@ -153,8 +161,11 @@ class Sway:
 			env=self.client_env, stdout=subprocess.DEVNULL,
 			stderr=subprocess.DEVNULL)
 		self.clients.append(proc)
-		self.wait_for(lambda t: len(find_all(t, lambda n: n.get("pid")))
-			> before, "window %r to map" % title)
+		# foot asks for server-side decorations right after it maps
+		self.wait_for(lambda t: any(n.get("name") == title
+			and n.get("border") != "csd" for n in find_all(t,
+			lambda n: n.get("pid"))) and len(find_all(t,
+			lambda n: n.get("pid"))) > before, "window %r to map" % title)
 		return self.view(title)
 
 	def exec_window(self, title, app_id="swaytest"):
@@ -178,6 +189,17 @@ class Sway:
 				return tree
 			time.sleep(0.05)
 		raise AssertionError("timed out waiting for " + what)
+
+	def eventually(self, check, timeout=5):
+		"""Retry check() until it stops raising AssertionError."""
+		deadline = time.monotonic() + timeout
+		while True:
+			try:
+				return check()
+			except AssertionError:
+				if time.monotonic() > deadline:
+					raise
+				time.sleep(0.05)
 
 	def screenshot(self, name):
 		path = os.path.join(self.tmpdir, name + ".png")
@@ -253,6 +275,11 @@ class SwayTestCase(unittest.TestCase):
 
 	def tearDown(self):
 		self.sway.stop()
+		with open(self.sway.log_path, errors="replace") as f:
+			problems = [line for line in f if any(p in line for p in LOG_PROBLEMS)]
+		if problems:
+			self.fail("sway reported problems, see %s:\n%s"
+				% (self.sway.log_path, "".join(problems[:5])))
 		passed = getattr(self._outcome, "success", True)
 		if passed and not os.environ.get("SWAYTEST_KEEP"):
 			shutil.rmtree(self.tmpdir, ignore_errors=True)

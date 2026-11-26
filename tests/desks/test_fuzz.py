@@ -1,0 +1,44 @@
+import os
+import random
+import unittest
+
+from swaytest import SwayTestCase
+
+COMMANDS = [
+	"desk new", "desk new named", "desk rename", "desk rename other",
+	"focus up", "focus down", "focus left", "focus right",
+	"focus parent", "focus child", "focus desk next", "focus desk prev",
+	"focus desk 1", "focus desk 2",
+	"move up", "move down", "move left", "move right",
+	"move container to desk next", "move container to desk new",
+	"move container to desk 1", "move container to workspace 2",
+	"workspace 1", "workspace 2", "layout desks", "layout tabbed",
+	"layout splith", "split none", "split v", "floating toggle",
+	"fullscreen toggle", "move scratchpad", "scratchpad show", "kill",
+	"desk sidebar toggle",
+]
+
+
+class FuzzTest(SwayTestCase):
+	extra_config = "workspace_layout tabbed\nhide_edge_borders --i3 none\n"
+
+	def test_random_commands(self):
+		seed = int(os.environ.get("SWAYTEST_SEED", "1"))
+		steps = int(os.environ.get("SWAYTEST_STEPS", "150"))
+		rng = random.Random(seed)
+		self.sway.cmd("desk new")
+		windows = 0
+		for step in range(steps):
+			if rng.random() < 0.25:
+				windows += 1
+				self.sway.exec_window("w%d" % windows)
+			else:
+				command = rng.choice(COMMANDS)
+				self.sway.cmd_result(command)
+			self.assertIsNone(self.sway.proc.poll(),
+				"sway died at step %d (seed %d)" % (step, seed))
+		self.sway.tree()
+
+
+if __name__ == "__main__":
+	unittest.main()

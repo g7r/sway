@@ -5,7 +5,6 @@
 #include "sway/output.h"
 #include "sway/desktop/launcher.h"
 #include "sway/server.h"
-#include "sway/desktop/transaction.h"
 #include "sway/tree/desks.h"
 #include "sway/tree/node.h"
 #include "sway/tree/container.h"
@@ -183,8 +182,8 @@ static void token_handle_destroy(struct wl_listener *listener, void *data) {
 	struct sway_container *desk = ctx->desk;
 	ctx->token = NULL;
 	launcher_ctx_destroy(ctx);
-	if (desk && desk_consider_destroy(desk)) {
-		transaction_commit_dirty();
+	if (desk) {
+		desk_consider_destroy(desk);
 	}
 }
 

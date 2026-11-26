@@ -253,8 +253,9 @@ static void handle_tablet_tool_tip(struct sway_seat *seat,
 
 		// Handle beginning floating move
 		if (is_floating_or_child && !is_fullscreen_or_child && mod_pressed) {
-			seat_set_focus_container(seat,
-				seat_get_focus_inactive_view(seat, &cont->node));
+			struct sway_container *view =
+				seat_get_focus_inactive_view(seat, &cont->node);
+			seat_set_focus_container(seat, view ? view : cont);
 			seatop_begin_move_floating(seat, container_toplevel_ancestor(cont));
 			return;
 		}
@@ -403,6 +404,9 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
 		enum sway_container_layout layout = container_parent_layout(cont);
 		if (layout == L_TABBED || layout == L_STACKED || layout == L_DESKS) {
 			cont_to_focus = seat_get_focus_inactive_view(seat, &cont->pending.parent->node);
+			if (!cont_to_focus) {
+				cont_to_focus = cont;
+			}
 		}
 
 		seat_set_focus_container(seat, cont_to_focus);
@@ -447,7 +451,9 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
 		if (on_titlebar) {
 			struct sway_container *focus = seat_get_focused_container(seat);
 			if (focus == cont || !container_has_ancestor(focus, cont)) {
-				node = seat_get_focus_inactive(seat, &cont->node);
+				struct sway_node *inactive =
+					seat_get_focus_inactive(seat, &cont->node);
+				node = inactive ? inactive : &cont->node;
 			}
 		}
 
@@ -777,6 +783,9 @@ static void handle_pointer_axis(struct sway_seat *seat,
 			}
 		} else {
 			new_focus = seat_get_focus_inactive(seat, &cont->node);
+			if (!new_focus) {
+				new_focus = &cont->node;
+			}
 		}
 
 		seat_set_focus(seat, new_focus);

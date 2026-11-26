@@ -25,6 +25,12 @@ struct sway_container *container_get_desk(struct sway_container *con);
 struct sway_container *node_get_desk(struct sway_node *node);
 
 /**
+ * The desk that holds the node, or the node itself if it is an empty
+ * container: an empty desk that left its desks container.
+ */
+struct sway_container *node_get_desk_or_empty(struct sway_node *node);
+
+/**
  * The desks container that holds the container, or the container itself.
  */
 struct sway_container *container_get_desks(struct sway_container *con);
@@ -55,9 +61,12 @@ struct sway_container *desk_create(struct sway_container *desks);
 
 /**
  * An empty desk lives while a seat focuses it or a pending launch waits for
- * it. Returns true if the desk has been destroyed.
+ * it. The same holds for an empty container a desk has turned into by
+ * leaving its desks container. The check runs once the event at hand is
+ * handled, so that callers in the middle of changing the tree don't lose
+ * containers they hold.
  */
-bool desk_consider_destroy(struct sway_container *desk);
+void desk_consider_destroy(struct sway_container *desk);
 
 bool desk_is_kept(struct sway_container *desk);
 

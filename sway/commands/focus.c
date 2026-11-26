@@ -79,6 +79,12 @@ static bool parse_direction(const char *name,
 	return true;
 }
 
+static struct sway_node *focus_inactive_view_or_self(struct sway_seat *seat,
+		struct sway_container *con) {
+	struct sway_container *view = seat_get_focus_inactive_view(seat, &con->node);
+	return view ? &view->node : &con->node;
+}
+
 /**
  * Get node in the direction of newly entered output.
  */
@@ -90,7 +96,9 @@ static struct sway_node *get_node_in_output_direction(
 		return NULL;
 	}
 	if (ws->fullscreen) {
-		return seat_get_focus_inactive(seat, &ws->fullscreen->node);
+		struct sway_node *focus =
+			seat_get_focus_inactive(seat, &ws->fullscreen->node);
+		return focus ? focus : &ws->fullscreen->node;
 	}
 	struct sway_container *container = NULL;
 
@@ -132,17 +140,10 @@ static struct sway_node *get_node_in_output_direction(
 	}
 
 	if (container) {
-		container = seat_get_focus_inactive_view(seat, &container->node);
-		return &container->node;
+		return focus_inactive_view_or_self(seat, container);
 	}
 
 	return &ws->node;
-}
-
-static struct sway_node *focus_inactive_view_or_self(struct sway_seat *seat,
-		struct sway_container *con) {
-	struct sway_container *view = seat_get_focus_inactive_view(seat, &con->node);
-	return view ? &view->node : &con->node;
 }
 
 static struct sway_node *node_get_in_direction_tiling(
