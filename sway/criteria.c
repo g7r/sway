@@ -7,6 +7,7 @@
 #include "sway/criteria.h"
 #include "sway/tree/container.h"
 #include "sway/config.h"
+#include "sway/desktop/launcher.h"
 #include "sway/server.h"
 #include "sway/tree/root.h"
 #include "sway/tree/view.h"
@@ -35,6 +36,7 @@ bool criteria_is_empty(struct criteria *criteria) {
 		&& !criteria->urgent
 		&& !criteria->workspace
 		&& !criteria->pid
+		&& !criteria->pid_ancestor
 		&& !criteria->sandbox_engine
 		&& !criteria->sandbox_app_id
 		&& !criteria->sandbox_instance_id
@@ -477,6 +479,16 @@ static bool criteria_matches_view(struct criteria *criteria,
 		}
 	}
 
+	if (criteria->pid_ancestor) {
+		pid_t pid = criteria->pid_ancestor;
+		while (pid > 1 && pid != view->pid) {
+			pid = get_parent_pid(pid);
+		}
+		if (pid != view->pid) {
+			return false;
+		}
+	}
+
 	return true;
 }
 
@@ -567,6 +579,7 @@ enum criteria_token {
 	T_URGENT,
 	T_WORKSPACE,
 	T_PID,
+	T_PID_ANCESTOR,
 	T_SANDBOX_ENGINE,
 	T_SANDBOX_APP_ID,
 	T_SANDBOX_INSTANCE_ID,
@@ -608,6 +621,8 @@ static enum criteria_token token_from_name(char *name) {
 		return T_TILING;
 	} else if (strcmp(name, "floating") == 0) {
 		return T_FLOATING;
+	} else if (strcmp(name, "pid_ancestor") == 0) {
+		return T_PID_ANCESTOR;
 	} else if (strcmp(name, "pid") == 0) {
 		return T_PID;
 	} else if (strcmp(name, "sandbox_engine") == 0) {
@@ -718,6 +733,12 @@ static bool parse_token(struct criteria *criteria, char *name, char *value) {
 		criteria->pid = strtoul(value, &endptr, 10);
 		if (*endptr != 0) {
 			error = strdup("The value for 'pid' should be numeric");
+		}
+		break;
+	case T_PID_ANCESTOR:
+		criteria->pid_ancestor = strtoul(value, &endptr, 10);
+		if (*endptr != 0) {
+			error = strdup("The value for 'pid_ancestor' should be numeric");
 		}
 		break;
 	case T_SANDBOX_ENGINE:

@@ -26,6 +26,11 @@ struct launcher_ctx {
 	struct wl_list link; // sway_server::pending_launcher_ctxs
 };
 
+/**
+ * Returns -1 if the parent of the process cannot be determined.
+ */
+pid_t get_parent_pid(pid_t child);
+
 struct launcher_ctx *launcher_ctx_find_pid(pid_t pid);
 
 struct sway_workspace *launcher_ctx_get_workspace(struct launcher_ctx *ctx);

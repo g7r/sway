@@ -1115,6 +1115,10 @@ The following attributes may be matched with:
 *pid*
 	Compare value against the window's process ID. Must be numeric.
 
+*pid_ancestor*
+	Matches the window whose process is the given process or one of its
+	ancestors, such as the terminal a command runs in. Must be numeric.
+
 *shell*
 	Compare value against the window shell, such as "xdg_shell" or "xwayland".
 	Can be a regular expression. If value is \_\_focused\_\_, then the shell
