@@ -1360,6 +1360,34 @@ enum sway_container_layout container_parent_layout(struct sway_container *con) {
 	return L_NONE;
 }
 
+bool container_is_lone_tab(struct sway_container *con) {
+	if (!config->hide_lone_tab || container_is_floating(con)) {
+		return false;
+	}
+	enum sway_container_layout layout = container_parent_layout(con);
+	list_t *siblings = container_get_siblings(con);
+	return (layout == L_TABBED || layout == L_STACKED) &&
+		siblings && siblings->length == 1;
+}
+
+bool container_is_current_lone_tab(struct sway_container *con) {
+	if (!config->hide_lone_tab || container_is_current_floating(con)) {
+		return false;
+	}
+	enum sway_container_layout layout;
+	list_t *siblings;
+	if (con->current.parent) {
+		layout = con->current.parent->current.layout;
+		siblings = con->current.parent->current.children;
+	} else if (con->current.workspace) {
+		layout = con->current.workspace->current.layout;
+		siblings = con->current.workspace->current.tiling;
+	} else {
+		return false;
+	}
+	return (layout == L_TABBED || layout == L_STACKED) && siblings->length == 1;
+}
+
 list_t *container_get_siblings(struct sway_container *container) {
 	if (container->pending.parent) {
 		return container->pending.parent->pending.children;

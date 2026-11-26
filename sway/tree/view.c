@@ -406,9 +406,7 @@ void view_autoconfigure(struct sway_view *view) {
 		// title area. We have to offset the surface y by the height of the title,
 		// bar, and disable any top border because we'll always have the title bar.
 		list_t *siblings = container_get_siblings(con);
-		bool show_titlebar = (siblings && siblings->length > 1)
-			|| !config->hide_lone_tab;
-		if (show_titlebar) {
+		if (!container_is_lone_tab(con)) {
 			enum sway_container_layout layout = container_parent_layout(con);
 			if (layout == L_TABBED) {
 				y_offset = container_titlebar_height();
@@ -420,8 +418,13 @@ void view_autoconfigure(struct sway_view *view) {
 		}
 	}
 
+	enum sway_container_border border = con->pending.border;
+	if (border == B_NORMAL && container_is_lone_tab(con)) {
+		border = B_PIXEL;
+	}
+
 	double x, y, width, height;
-	switch (con->pending.border) {
+	switch (border) {
 	default:
 	case B_CSD:
 	case B_NONE:

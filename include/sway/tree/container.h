@@ -281,6 +281,15 @@ bool container_is_fullscreen_or_child(struct sway_container *container);
 
 enum sway_container_layout container_parent_layout(struct sway_container *con);
 
+/**
+ * Whether hide_lone_tab hides the title of this container: it is the only
+ * child of a tabbed or stacked container. The _current_ variant checks the
+ * state being rendered rather than the pending one.
+ */
+bool container_is_lone_tab(struct sway_container *con);
+
+bool container_is_current_lone_tab(struct sway_container *con);
+
 list_t *container_get_siblings(struct sway_container *container);
 
 int container_sibling_index(struct sway_container *child);
