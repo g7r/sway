@@ -164,6 +164,7 @@ bool desk_is_kept(struct sway_container *desk) {
 // Node ids of empty containers to destroy once the event at hand is handled
 static list_t *destroy_candidates;
 static struct wl_event_source *destroy_idle;
+static bool sweep_pending;
 
 static bool desk_destroy_if_unused(struct sway_container *desk) {
 	if (desk->node.destroying || desk->view || desk->pending.children->length ||
@@ -191,8 +192,19 @@ static bool has_node_id(struct sway_container *con, void *data) {
 	return con->node.id == *(size_t *)data;
 }
 
+static void collect_empty(struct sway_container *con, void *data) {
+	list_t *empty = data;
+	if (!con->view && !con->pending.children->length) {
+		list_add(empty, (void *)(uintptr_t)con->node.id);
+	}
+}
+
 static void handle_destroy_idle(void *data) {
 	destroy_idle = NULL;
+	if (sweep_pending) {
+		sweep_pending = false;
+		root_for_each_container(collect_empty, destroy_candidates);
+	}
 	bool destroyed = false;
 	while (destroy_candidates->length) {
 		size_t id = (uintptr_t)destroy_candidates->items[0];
@@ -207,21 +219,30 @@ static void handle_destroy_idle(void *data) {
 	}
 }
 
-void desk_consider_destroy(struct sway_container *desk) {
-	if (desk->view || desk->node.destroying) {
-		return;
-	}
+static void schedule_destroy_idle(void) {
 	if (!destroy_candidates) {
 		destroy_candidates = create_list();
-	}
-	void *id = (void *)(uintptr_t)desk->node.id;
-	if (list_find(destroy_candidates, id) == -1) {
-		list_add(destroy_candidates, id);
 	}
 	if (!destroy_idle) {
 		destroy_idle = wl_event_loop_add_idle(server.wl_event_loop,
 			handle_destroy_idle, NULL);
 	}
+}
+
+void desk_consider_destroy(struct sway_container *desk) {
+	if (desk->view || desk->node.destroying) {
+		return;
+	}
+	schedule_destroy_idle();
+	void *id = (void *)(uintptr_t)desk->node.id;
+	if (list_find(destroy_candidates, id) == -1) {
+		list_add(destroy_candidates, id);
+	}
+}
+
+void desks_schedule_sweep(void) {
+	sweep_pending = true;
+	schedule_destroy_idle();
 }
 
 struct sway_node *desk_get_focus_target(struct sway_seat *seat,

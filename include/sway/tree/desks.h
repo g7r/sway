@@ -68,6 +68,12 @@ struct sway_container *desk_create(struct sway_container *desks);
  */
 void desk_consider_destroy(struct sway_container *desk);
 
+/**
+ * Considers every empty container for destruction once the event at hand
+ * is handled, which catches desks emptied or moved by any command.
+ */
+void desks_schedule_sweep(void);
+
 bool desk_is_kept(struct sway_container *desk);
 
 /**

@@ -10,6 +10,7 @@
 #include "sway/criteria.h"
 #include "sway/input/input-manager.h"
 #include "sway/input/seat.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/view.h"
 #include "stringop.h"
 #include "log.h"
@@ -334,6 +335,9 @@ list_t *execute_command(char *_exec, struct sway_seat *seat,
 cleanup:
 	free(exec);
 	list_free(containers);
+	if (config->active) {
+		desks_schedule_sweep();
+	}
 	return res_list;
 }
 
