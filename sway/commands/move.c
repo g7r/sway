@@ -117,16 +117,6 @@ static void workspace_focus_fullscreen(struct sway_workspace *workspace) {
 static void container_move_to_container_from_direction(
 		struct sway_container *container, struct sway_container *destination,
 		enum wlr_direction move_dir) {
-	if (container_is_desk(container) &&
-			destination->pending.parent == container->pending.parent) {
-		list_t *desks = container->pending.parent->pending.children;
-		list_swap(desks, list_find(desks, container),
-			list_find(desks, destination));
-		container_update_representation(container);
-		ipc_event_desk(container, "move");
-		return;
-	}
-
 	if (destination->view) {
 		if (destination->pending.parent == container->pending.parent &&
 				destination->pending.workspace == container->pending.workspace) {
@@ -372,6 +362,18 @@ static bool container_move_in_direction(struct sway_container *container,
 		target = desired == -1 || desired == siblings->length ?
 				NULL : siblings->items[desired];
 
+		// Up and down from anywhere in a desk reorder the desks, and stop
+		// at the ends of the list
+		if (parent_layout == L_DESKS) {
+			if (!target) {
+				return false;
+			}
+			list_swap(siblings, index, desired);
+			container_update_representation(current);
+			ipc_event_desk(current, "move");
+			return true;
+		}
+
 		// If the move is simple we can complete it here early
 		if (current == container) {
 			if (target) {
@@ -500,6 +502,7 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 	struct sway_workspace *old_ws = container->pending.workspace;
 	struct sway_output *old_output = old_ws ? old_ws->output : NULL;
 	struct sway_node *destination = NULL;
+	bool to_desk = false;
 
 	// determine destination
 	if (strcasecmp(argv[0], "workspace") == 0) {
@@ -593,6 +596,7 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 			return result;
 		}
 		destination = &desk->node;
+		to_desk = true;
 	} else {
 		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
 	}
@@ -658,8 +662,22 @@ static struct cmd_results *cmd_move_container(bool no_auto_back_and_forth,
 		seat_set_raw_focus(seat, new_output_last_focus);
 	}
 
+	bool focus_follows = to_desk &&
+		node_has_ancestor(&container->node, destination) && focus &&
+		(focus == &container->node || node_has_ancestor(focus, &container->node));
+	if (focus_follows) {
+		// The focus stays the same, but its new ancestors have to be raised
+		// for the destination desk to become the visible one
+		for (struct sway_container *con = focus->sway_container->pending.parent;
+				con; con = con->pending.parent) {
+			seat_set_raw_focus(seat, &con->node);
+		}
+		seat_set_raw_focus(seat, focus);
+		ipc_event_desk(destination->sway_container, "focus");
+	}
+
 	// restore focus
-	if (focus == &container->node) {
+	if (focus == &container->node && !focus_follows) {
 		focus = NULL;
 		if (old_parent) {
 			focus = seat_get_focus_inactive(seat, &old_parent->node);

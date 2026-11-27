@@ -219,6 +219,10 @@ set|plus|minus|toggle <amount>
 	tabbed desk. Desks containers can't be nested, and a workspace itself
 	can't use the _desks_ layout.
 
+	*move up* and *move down* from anywhere in a desk move the whole desk
+	within the sidebar, unless the move stays inside the desk, and stop at the
+	ends of the list. A window goes to another desk with *move* *to desk*.
+
 	Dragging a window onto a desk title in the sidebar moves it into that
 	desk, and dragging it below the titles moves it into a new desk.
 	Dragging a desk title within the sidebar reorders the desks; dragging it
@@ -303,7 +307,8 @@ set|plus|minus|toggle <amount>
 
 *move* [container|window] [to] desk next|prev|new|<number>|<name>
 	Moves the focused container to the end of a desk, chosen as for
-	*focus desk*, or of a new desk.
+	*focus desk*, or of a new desk. If the container has focus, focus moves
+	with it.
 
 *move* [--no-auto-back-and-forth] [container|window] [to] workspace [number] <name>
 	Moves the focused container to the specified workspace. The string _number_
