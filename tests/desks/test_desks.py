@@ -192,6 +192,7 @@ class DesksTest(SwayTestCase):
 		self.sway.spawn("a")
 		self.sway.cmd("desk new")
 		self.sway.spawn("b")
+		time.sleep(0.2)
 		self.sway.cmd("seat seat0 cursor set 50 5")
 		self.sway.cmd("seat seat0 cursor press button1")
 		self.sway.cmd("seat seat0 cursor release button1")
