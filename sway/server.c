@@ -64,6 +64,7 @@
 #include "sway/input/cursor.h"
 #include "sway/tree/root.h"
 #include "sway/tree/workspace.h"
+#include "sway/xdg_session_management_v1.h"
 
 #if WLR_HAS_XWAYLAND
 #include <wlr/xwayland/shell.h>
@@ -601,6 +602,11 @@ bool server_init(struct sway_server *server) {
 		xdg_activation_v1_handle_new_token;
 	wl_signal_add(&server->xdg_activation_v1->events.new_token,
 		&server->xdg_activation_v1_new_token);
+
+	if (!xdg_session_manager_v1_create(server->wl_display)) {
+		sway_log(SWAY_ERROR, "Failed to create XDG session manager");
+		return false;
+	}
 
 	struct wlr_xdg_toplevel_tag_manager_v1 *xdg_toplevel_tag_manager_v1 =
 		wlr_xdg_toplevel_tag_manager_v1_create(server->wl_display, 1);

@@ -13,6 +13,7 @@ sway_sources = files(
 	'sway_text_node.c',
 	'swaynag.c',
 	'xdg_activation_v1.c',
+	'xdg_session_management_v1.c',
 	'xdg_decoration.c',
 
 	'desktop/idle_inhibit_v1.c',

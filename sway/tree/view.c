@@ -38,6 +38,7 @@
 #include "sway/tree/workspace.h"
 #include "sway/config.h"
 #include "sway/xdg_decoration.h"
+#include "sway/xdg_session_management_v1.h"
 #include "stringop.h"
 
 static void handle_outputs_update(
@@ -914,7 +915,10 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 			&view->foreign_destroy);
 
 	struct sway_container *container = view->container;
-	if (target_parent) {
+	bool restored = xdg_session_place_view(view);
+	if (restored) {
+		// Already in the tree
+	} else if (target_parent) {
 		container_add_child(target_parent, container);
 	} else if (target_sibling) {
 		container_add_sibling(target_sibling, container, 1);
@@ -935,6 +939,9 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 		view->container->pending.border = config->border;
 		view->container->pending.border_thickness = config->border_thickness;
 		view_set_tiled(view, true);
+	}
+	if (restored) {
+		xdg_session_restore_floating(view);
 	}
 
 	if (config->popup_during_fullscreen == POPUP_LEAVE &&
@@ -963,7 +970,8 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 
 	view_execute_criteria(view);
 
-	bool set_focus = should_focus(view);
+	// A restored view goes back where it was, which is no reason to take focus
+	bool set_focus = !restored && should_focus(view);
 
 #if WLR_HAS_XWAYLAND
 	struct wlr_xwayland_surface *xsurface;
@@ -992,6 +1000,7 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
 
 void view_unmap(struct sway_view *view) {
 	wl_signal_emit_mutable(&view->events.unmap, view);
+	xdg_session_handle_unmap(view);
 
 	view->executed_criteria->length = 0;
 
