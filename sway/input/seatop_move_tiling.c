@@ -7,6 +7,7 @@
 #include "sway/ipc-server.h"
 #include "sway/output.h"
 #include "sway/tree/arrange.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/node.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
@@ -18,10 +19,19 @@
 // multiple of 2.
 #define DROP_SPLIT_INDICATOR 10
 
+enum desk_drop {
+	DESK_DROP_NONE,
+	DESK_DROP_INTO, // into the desk that is the target node
+	DESK_DROP_NEW, // into a new desk of the desks container target node
+	DESK_DROP_REORDER, // the dragged desk to desk_slot of its desks container
+};
+
 struct seatop_move_tiling_event {
 	struct sway_container *con;
 	struct sway_node *target_node;
 	enum wlr_edges target_edge;
+	enum desk_drop desk_drop;
+	int desk_slot;
 	double ref_lx, ref_ly; // cursor's x/y at start of op
 	bool threshold_reached;
 	bool split_target;
@@ -117,7 +127,8 @@ static void split_border(double pos, int offset, int len, int n_children,
 static bool split_titlebar(struct sway_node *node, struct sway_container *avoid,
 		struct wlr_cursor *cursor, struct wlr_box *title_box, bool *after) {
 	struct sway_container *con = node->sway_container;
-	struct sway_node *parent = &con->pending.parent->node;
+	struct sway_node *parent =
+		con->pending.parent ? &con->pending.parent->node : NULL;
 	int title_height = container_titlebar_height();
 	struct wlr_box box;
 	int n_children, avoid_index;
@@ -157,9 +168,79 @@ static void update_indicator(struct seatop_move_tiling_event *e, struct wlr_box 
 	wlr_scene_rect_set_size(e->indicator_rect, box->width, box->height);
 }
 
+static bool is_desks(struct sway_container *con, void *data) {
+	return container_is_desks(con);
+}
+
+// Handles the cursor over a desks sidebar; returns false if it is elsewhere
+static bool motion_over_sidebar(struct seatop_move_tiling_event *e,
+		struct sway_node *node, struct wlr_surface *surface,
+		struct wlr_cursor *cursor) {
+	if (surface || node->type != N_CONTAINER) {
+		return false;
+	}
+	struct sway_container *con = node->sway_container;
+	struct sway_container *desks = container_is_desks(con) ? con :
+		container_is_desk(con) ? con->pending.parent : NULL;
+	if (!desks || !desks_sidebar_contains(desks, cursor->x, cursor->y)) {
+		return false;
+	}
+	e->target_node = NULL;
+	e->target_edge = WLR_EDGE_NONE;
+	if (desks == e->con || container_has_ancestor(desks, e->con) ||
+			container_find_child(e->con, is_desks, NULL)) {
+		return true;
+	}
+
+	int title_height = container_titlebar_height();
+	list_t *desk_list = desks->pending.children;
+	int offset = cursor->y - desks->pending.y;
+	struct wlr_box box = {
+		.x = desks->pending.x,
+		.width = desks_sidebar_width(desks->pending.width),
+	};
+	if (e->con->pending.parent == desks) {
+		int slot = (2 * offset / title_height + 1) / 2;
+		slot = slot > desk_list->length ? desk_list->length : slot;
+		int index = list_find(desk_list, e->con);
+		if (slot == index || slot == index + 1) {
+			return true;
+		}
+		e->desk_drop = DESK_DROP_REORDER;
+		e->desk_slot = slot;
+		e->target_node = &desks->node;
+		box.y = desks->pending.y + slot * title_height - DROP_SPLIT_INDICATOR / 2;
+		if (box.y < desks->pending.y) {
+			box.y = desks->pending.y;
+		}
+		box.height = DROP_SPLIT_INDICATOR;
+	} else if (offset / title_height < desk_list->length) {
+		int index = offset / title_height;
+		struct sway_container *desk = desk_list->items[index];
+		if (container_get_desk(e->con) == desk) {
+			return true;
+		}
+		e->desk_drop = DESK_DROP_INTO;
+		e->target_node = &desk->node;
+		box.y = desks->pending.y + index * title_height;
+		box.height = title_height;
+	} else {
+		e->desk_drop = DESK_DROP_NEW;
+		e->target_node = &desks->node;
+		box.y = desks->pending.y + desk_list->length * title_height;
+		box.height = desks->pending.y + desks->pending.height - box.y;
+		if (box.height < title_height) {
+			box.height = title_height;
+		}
+	}
+	update_indicator(e, &box);
+	return true;
+}
+
 static void handle_motion_postthreshold(struct sway_seat *seat) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
 	e->split_target = false;
+	e->desk_drop = DESK_DROP_NONE;
 	struct wlr_surface *surface = NULL;
 	double sx, sy;
 	struct sway_cursor *cursor = seat->cursor;
@@ -181,6 +262,10 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		struct wlr_box drop_box;
 		workspace_get_box(node->sway_workspace, &drop_box);
 		update_indicator(e, &drop_box);
+		return;
+	}
+
+	if (motion_over_sidebar(e, node, surface, cursor->cursor)) {
 		return;
 	}
 
@@ -230,7 +315,11 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		enum wlr_edges edge = WLR_EDGE_NONE;
 		enum sway_container_layout layout = container_parent_layout(con);
 		struct wlr_box box;
-		node_get_box(node_get_parent(&con->node), &box);
+		struct sway_node *parent = node_get_parent(&con->node);
+		if (!parent) {
+			break;
+		}
+		node_get_box(parent, &box);
 		if (layout == L_HORIZ || layout == L_TABBED) {
 			if (cursor->cursor->y < thresh_top) {
 				edge = WLR_EDGE_TOP;
@@ -302,6 +391,12 @@ static void handle_motion_postthreshold(struct sway_seat *seat) {
 		e->target_edge = WLR_EDGE_NONE;
 	}
 
+	// Swapping would leave a desk among the windows of another desk
+	if (e->target_edge == WLR_EDGE_NONE && container_is_desk(e->con)) {
+		e->target_node = NULL;
+		return;
+	}
+
 	e->target_node = node;
 	resize_box(&drop_box, e->target_edge, thickness);
 	update_indicator(e, &drop_box);
@@ -317,6 +412,10 @@ static void handle_pointer_motion(struct sway_seat *seat, uint32_t time_msec) {
 	transaction_commit_dirty();
 }
 
+static void handle_rebase(struct sway_seat *seat, uint32_t time_msec) {
+	handle_pointer_motion(seat, time_msec);
+}
+
 static bool is_parallel(enum sway_container_layout layout,
 		enum wlr_edges edge) {
 	bool layout_is_horiz = layout == L_HORIZ || layout == L_TABBED;
@@ -324,11 +423,56 @@ static bool is_parallel(enum sway_container_layout layout,
 	return layout_is_horiz == edge_is_horiz;
 }
 
+static void finalize_desk_drop(struct sway_seat *seat) {
+	struct seatop_move_tiling_event *e = seat->seatop_data;
+	struct sway_container *con = e->con;
+	struct sway_container *old_parent = con->pending.parent;
+	struct sway_workspace *old_ws = con->pending.workspace;
+	struct sway_container *target = e->target_node->sway_container;
+	struct sway_workspace *new_ws = target->pending.workspace;
+
+	if (e->desk_drop == DESK_DROP_REORDER) {
+		int index = list_find(target->pending.children, con);
+		int slot = e->desk_slot > index ? e->desk_slot - 1 : e->desk_slot;
+		container_detach(con);
+		container_insert_child(target, con, slot);
+		ipc_event_desk(con, "move");
+	} else {
+		container_detach(con);
+		struct sway_container *desk = e->desk_drop == DESK_DROP_NEW ?
+			desk_create(target) : target;
+		container_add_child(desk, con);
+		con->pending.width = con->pending.height = 0;
+		con->width_fraction = con->height_fraction = 0;
+		if (con->view) {
+			ipc_event_window(con, "move");
+		}
+		struct sway_node *focus = seat_get_focus_inactive(seat, &con->node);
+		seat_set_focus(seat, focus ? focus : &con->node);
+	}
+
+	if (old_parent && old_parent != target) {
+		container_reap_empty(old_parent);
+	}
+	if (old_ws) {
+		arrange_workspace(old_ws);
+	}
+	if (new_ws && new_ws != old_ws) {
+		arrange_workspace(new_ws);
+	}
+	transaction_commit_dirty();
+	seatop_begin_default(seat);
+}
+
 static void finalize_move(struct sway_seat *seat) {
 	struct seatop_move_tiling_event *e = seat->seatop_data;
 
 	if (!e->target_node) {
 		seatop_begin_default(seat);
+		return;
+	}
+	if (e->desk_drop != DESK_DROP_NONE) {
+		finalize_desk_drop(seat);
 		return;
 	}
 
@@ -389,7 +533,7 @@ static void finalize_move(struct sway_seat *seat) {
 	// I don't think there's any other way to make it consistent without
 	// changing how we auto-size containers.
 	list_t *siblings = container_get_siblings(con);
-	if (siblings->length > 1) {
+	if (siblings && siblings->length > 1) {
 		int index = list_find(siblings, con);
 		struct sway_container *sibling = index == 0 ?
 			siblings->items[1] : siblings->items[index - 1];
@@ -399,8 +543,10 @@ static void finalize_move(struct sway_seat *seat) {
 		con->height_fraction = sibling->height_fraction;
 	}
 
-	arrange_workspace(old_ws);
-	if (new_ws != old_ws) {
+	if (old_ws) {
+		arrange_workspace(old_ws);
+	}
+	if (new_ws && new_ws != old_ws) {
 		arrange_workspace(new_ws);
 	}
 
@@ -437,6 +583,7 @@ static void handle_unref(struct sway_seat *seat, struct sway_container *con) {
 static const struct sway_seatop_impl seatop_impl = {
 	.button = handle_button,
 	.pointer_motion = handle_pointer_motion,
+	.rebase = handle_rebase,
 	.tablet_tool_tip = handle_tablet_tool_tip,
 	.unref = handle_unref,
 	.end = handle_end,

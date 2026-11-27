@@ -219,6 +219,11 @@ set|plus|minus|toggle <amount>
 	tabbed desk. Desks containers can't be nested, and a workspace itself
 	can't use the _desks_ layout.
 
+	Dragging a window onto a desk title in the sidebar moves it into that
+	desk, and dragging it below the titles moves it into a new desk.
+	Dragging a desk title within the sidebar reorders the desks; dragging it
+	elsewhere moves the desk like any other container.
+
 *layout* toggle [split|all]
 	Cycles the layout mode of the focused container though a preset list of
 	layouts. If no argument is given, then it cycles through stacking, tabbed

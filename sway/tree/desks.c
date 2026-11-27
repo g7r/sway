@@ -92,6 +92,13 @@ int desks_sidebar_width(int container_width) {
 	return width;
 }
 
+bool desks_sidebar_contains(struct sway_container *desks, double lx, double ly) {
+	int width = desks_sidebar_width(desks->pending.width);
+	return lx >= desks->pending.x && lx < desks->pending.x + width &&
+		ly >= desks->pending.y &&
+		ly < desks->pending.y + desks->pending.height;
+}
+
 struct sway_container *desks_get_active_desk(struct sway_seat *seat,
 		struct sway_container *desks) {
 	struct sway_node *active = seat_get_active_tiling_child(seat, &desks->node);

@@ -13,6 +13,7 @@
 #include "sway/output.h"
 #include "sway/server.h"
 #include "sway/scene_descriptor.h"
+#include "sway/tree/desks.h"
 #include "sway/tree/view.h"
 #include "sway/tree/workspace.h"
 #include "log.h"
@@ -394,6 +395,13 @@ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
 		return;
 	}
 
+	// The part of a desks sidebar below the desk titles does nothing
+	if (cont && container_is_desks(cont) && !surface &&
+			desks_sidebar_contains(cont, cursor->cursor->x, cursor->cursor->y)) {
+		seat_pointer_notify_button(seat, time_msec, button, state);
+		return;
+	}
+
 	// Handle tiling resize via border
 	if (cont && resize_edge && button == BTN_LEFT &&
 			state == WL_POINTER_BUTTON_STATE_PRESSED && !is_floating) {
@@ -725,6 +733,15 @@ static void handle_pointer_axis(struct sway_seat *seat,
 			cursor->cursor->x, cursor->cursor->y, &surface, &sx, &sy);
 	struct sway_container *cont = node && node->type == N_CONTAINER ?
 		node->sway_container : NULL;
+	// Scrolling below the desk titles of a sidebar scrolls through the desks
+	if (cont && container_is_desks(cont) && !surface &&
+			desks_sidebar_contains(cont, cursor->cursor->x, cursor->cursor->y)) {
+		struct sway_container *active = desks_get_active_desk(seat, cont);
+		if (active) {
+			cont = active;
+			node = &active->node;
+		}
+	}
 	enum wlr_edges edge = cont ? find_edge(cont, surface, cursor) : WLR_EDGE_NONE;
 	bool on_border = edge != WLR_EDGE_NONE;
 	bool on_titlebar = cont && !on_border && !surface;

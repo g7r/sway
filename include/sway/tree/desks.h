@@ -42,6 +42,8 @@ struct sway_container *workspace_find_desks(struct sway_workspace *ws);
 
 int desks_sidebar_width(int container_width);
 
+bool desks_sidebar_contains(struct sway_container *desks, double lx, double ly);
+
 struct sway_container *desks_get_active_desk(struct sway_seat *seat,
 		struct sway_container *desks);
 
