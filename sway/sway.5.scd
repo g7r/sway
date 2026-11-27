@@ -301,8 +301,9 @@ set|plus|minus|toggle <amount>
 *prop* set <key> <value>
 	Sets a property of the focused container, such as the state of an agent
 	running in a window. Properties show in the title as their *prop_style*
-	icons, or as their values if they have no style. With criteria, the
-	property is set on the matching containers.
+	icons, or as their values if they have no style; properties whose key
+	starts with an underscore never show. With criteria, the property is set
+	on the matching containers.
 
 *prop* unset <key>
 	Removes a property of the focused container.

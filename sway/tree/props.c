@@ -198,7 +198,7 @@ size_t container_build_props_prefix(struct sway_container *con, char *buffer) {
 	for (int i = 0; con->props && i < con->props->length; i++) {
 		struct sway_container_prop *prop = con->props->items[i];
 		struct prop_style *style = prop_style_find(prop->key, prop->value);
-		if (style && !style->icon[0]) {
+		if (prop->key[0] == '_' || (style && !style->icon[0])) {
 			continue;
 		} else if (style) {
 			// Icons come from the config, so they may use pango markup
