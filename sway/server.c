@@ -720,6 +720,8 @@ bool server_init(struct sway_server *server) {
 }
 
 void server_fini(struct sway_server *server) {
+	xdg_session_manager_v1_finish();
+
 	// remove listeners
 	wl_list_remove(&server->renderer_lost.link);
 	wl_list_remove(&server->new_output.link);

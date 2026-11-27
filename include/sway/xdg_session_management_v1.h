@@ -5,7 +5,17 @@
 
 struct sway_view;
 
+/**
+ * Loads the sessions saved by an earlier run of sway, from
+ * $XDG_STATE_HOME/sway/xdg-sessions.json.
+ */
 bool xdg_session_manager_v1_create(struct wl_display *display);
+
+/**
+ * Remembers where the windows still shown are and saves the sessions. Runs on
+ * exit before the clients go away.
+ */
+void xdg_session_manager_v1_finish(void);
 
 /**
  * Puts a view that is being mapped for the first time after
