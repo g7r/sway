@@ -181,6 +181,25 @@ class SessionTest(SwayTestCase):
 				return current
 			last = current
 
+	def test_recreates_a_workspace_that_left_with_its_windows(self):
+		self.sway.spawn("a")
+		client = self.start("w1", "w2")
+		session = client.session_id()
+		client.expect("mapped w2")
+		self.sway.cmd("[title=^w1$] move container to workspace 9")
+		self.sway.cmd("[title=^w2$] move container to workspace 9")
+		self.assertEqual("w1 w2", self.ws_shape("9"))
+		self.kill(client)
+		self.sway.wait_for(lambda t: not find_all(t, lambda n:
+			n.get("type") == "workspace" and n.get("name") == "9"),
+			"workspace 9 to go")
+
+		client = self.start("-s", session, "w2:restore", "w1:restore")
+		client.expect("mapped w1")
+		self.sway.eventually(lambda: self.assertEqual("w1 w2",
+			self.ws_shape("9")))
+		self.assertEqual("a", self.ws_shape("1"))
+
 	def test_starts_a_new_session_for_an_unknown_id(self):
 		self.sway.spawn("a")
 		client = self.start("-s", "unknown", "w1:restore")
