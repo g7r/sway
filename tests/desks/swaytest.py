@@ -122,6 +122,8 @@ class Sway:
 			"WLR_LIBINPUT_NO_DEVICES": "1",
 			"WLR_HEADLESS_OUTPUTS": "1",
 			"SWAYSOCK": self.sock_path,
+			# Keeps the saved XDG sessions inside the test
+			"XDG_STATE_HOME": os.path.join(tmpdir, "state"),
 		})
 		self.log = open(self.log_path, "w")
 		self.proc = subprocess.Popen([SWAY, "-d", "-c", config_path],

@@ -1,3 +1,4 @@
+import json
 import os
 import selectors
 import shutil
@@ -6,7 +7,8 @@ import tempfile
 import time
 import unittest
 
-from swaytest import SwayTestCase, HERE, desk_names, find_all, find_one, focused
+from swaytest import (SwayTestCase, HERE, LOG_PROBLEMS, Sway, desk_names,
+	desks_of, find_all, find_one, focused)
 
 CLIENT = None
 BUILD_DIR = None
@@ -91,6 +93,25 @@ class SessionTest(SwayTestCase):
 
 	def assert_shape(self, expected):
 		self.sway.eventually(lambda: self.assertEqual(expected, self.ws_shape()))
+
+	def state_path(self):
+		return os.path.join(self.tmpdir, "state", "sway", "xdg-sessions.json")
+
+	def restart_sway(self):
+		# sway goes first, with the windows still shown, as on a reboot
+		self.sway.proc.terminate()
+		self.sway.proc.wait(timeout=5)
+		self.sway.stop()
+		with open(self.sway.log_path, errors="replace") as f:
+			problems = [line for line in f if any(p in line for p in LOG_PROBLEMS)]
+		self.assertEqual([], problems)
+		os.rename(self.sway.log_path, self.sway.log_path + ".before-restart")
+		self.sway = Sway(self.tmpdir, self.extra_config)
+
+	def desk_ids(self):
+		(desks,) = desks_of(self.sway.tree())
+		return {d["desk"]["name"]: d.get("props", {}).get("_id")
+			for d in desks["nodes"]}
 
 	def test_restores_toplevels_into_their_desks_in_order(self):
 		self.sway.cmd("desk new A")
@@ -199,6 +220,72 @@ class SessionTest(SwayTestCase):
 		self.sway.eventually(lambda: self.assertEqual("w1 w2",
 			self.ws_shape("9")))
 		self.assertEqual("a", self.ws_shape("1"))
+
+	def test_saves_the_sessions_once_windows_leave(self):
+		client = self.start("w1")
+		session = client.session_id()
+		client.expect("mapped w1")
+		self.kill(client)
+
+		def saved():
+			self.assertTrue(os.path.exists(self.state_path()))
+			with open(self.state_path()) as f:
+				state = json.load(f)
+			self.assertEqual([session], [s["id"] for s in state["sessions"]])
+			self.assertEqual(["w1"], [t["name"]
+				for t in state["sessions"][0]["toplevels"]])
+		self.sway.eventually(saved, timeout=5)
+
+	def test_finds_recreated_desks_by_id_after_a_restart(self):
+		self.sway.cmd("desk new A")
+		self.sway.spawn("a")
+		self.sway.cmd("desk set _id desk-a")
+		self.sway.cmd("desk new B")
+		self.sway.spawn("b")
+		self.sway.cmd("desk set _id desk-b")
+		client = self.start("w1", "w2", "w3")
+		session = client.session_id()
+		client.expect("mapped w3")
+		self.sway.cmd("[title=^w1$] move container to desk A")
+		self.assert_shape("desks[tabbed[a w1] tabbed[b w2 w3]]")
+		self.restart_sway()
+
+		# What a tool restoring desks with their properties does
+		self.sway.cmd("desk new A; desk set _id desk-a")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new B; desk set _id desk-b")
+		self.sway.spawn("b")
+		self.sway.cmd("[title=^b$] focus")
+		client = self.start("-s", session, "w3:restore", "w1:restore",
+			"w2:restore")
+		client.expect("restored")
+		client.expect("mapped w2")
+		self.assert_shape("desks[tabbed[a w1] tabbed[b w2 w3]]")
+		self.assertEqual("b", focused(self.sway.tree())["name"])
+
+	def test_recreates_desks_after_a_restart(self):
+		self.sway.cmd("desk new A")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("desk set stage impl")
+		client = self.start("w1", "w2")
+		session = client.session_id()
+		client.expect("mapped w2")
+		self.sway.cmd("[title=^w1$] move container to desk A")
+		self.restart_sway()
+
+		self.sway.spawn("other")
+		client = self.start("-s", session, "w2:restore", "w1:restore")
+		client.expect("mapped w1")
+		self.assert_shape("other desks[tabbed[w1] tabbed[w2]]")
+		(desks,) = desks_of(self.sway.tree())
+		first, second = desks["nodes"]
+		self.assertEqual({"name": "A", "name_is_manual": True}, first["desk"])
+		self.assertFalse(second["desk"]["name_is_manual"])
+		self.assertEqual("impl", second["props"]["stage"])
+		self.assertTrue(first["props"]["_id"])
+		self.assertNotEqual(first["props"]["_id"], second["props"]["_id"])
 
 	def test_starts_a_new_session_for_an_unknown_id(self):
 		self.sway.spawn("a")

@@ -67,6 +67,18 @@ class PropsTest(SwayTestCase):
 		self.sway.cmd("prop_style stage impl X #ff0000")
 		self.assertEqual(self.desk()["props"], {"stage": "impl"})
 
+	def test_underscore_props_do_not_show(self):
+		self.sway.cmd("desk new Review")
+		self.sway.spawn("a")
+		with open(self.sway.screenshot("plain"), "rb") as f:
+			plain = f.read()
+		self.sway.cmd("desk set _id 1234; [title=a] prop set _note hidden")
+		with open(self.sway.screenshot("hidden"), "rb") as f:
+			self.assertEqual(plain, f.read())
+		self.sway.cmd("desk set note shown")
+		with open(self.sway.screenshot("shown"), "rb") as f:
+			self.assertNotEqual(plain, f.read())
+
 	def test_screenshot(self):
 		self.sway.cmd("desk new Review")
 		self.sway.spawn("a")
