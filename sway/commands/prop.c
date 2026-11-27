@@ -29,7 +29,7 @@ struct cmd_results *cmd_prop(int argc, char **argv) {
 		return cmd_results_new(CMD_INVALID, "%s", expected_syntax);
 	}
 	if (changed) {
-		container_props_changed(con);
+		container_prop_changed(con, argv[1]);
 	}
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }

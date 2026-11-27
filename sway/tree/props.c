@@ -3,7 +3,6 @@
 #include "sway/config.h"
 #include "sway/ipc-server.h"
 #include "sway/tree/container.h"
-#include "sway/tree/desks.h"
 #include "sway/tree/props.h"
 #include "sway/tree/root.h"
 #include "sway/tree/view.h"
@@ -143,11 +142,11 @@ void container_props_changed(struct sway_container *con) {
 		workspace_detect_urgent(con->pending.workspace);
 	}
 	node_set_dirty(&con->node);
-	if (con->view) {
-		ipc_event_window(con, "prop");
-	} else if (container_is_desk(con)) {
-		ipc_event_desk(con, "prop");
-	}
+}
+
+void container_prop_changed(struct sway_container *con, const char *key) {
+	container_props_changed(con);
+	ipc_event_prop(con, key, container_get_prop(con, key));
 }
 
 static void refresh_props(struct sway_container *con, void *data) {

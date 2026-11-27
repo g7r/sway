@@ -117,7 +117,7 @@ static struct cmd_results *desk_set(int argc, char **argv) {
 		value = strdup(cycled);
 	}
 	if (container_set_prop(desk, key, value)) {
-		container_props_changed(desk);
+		container_prop_changed(desk, key);
 	}
 	free(value);
 	return cmd_results_new(CMD_SUCCESS, NULL);
@@ -132,7 +132,7 @@ static struct cmd_results *desk_unset(int argc, char **argv) {
 		return cmd_results_new(CMD_FAILURE, "Not in a desk");
 	}
 	if (container_set_prop(desk, argv[0], NULL)) {
-		container_props_changed(desk);
+		container_prop_changed(desk, argv[0]);
 	}
 	return cmd_results_new(CMD_SUCCESS, NULL);
 }

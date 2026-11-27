@@ -281,7 +281,7 @@ def workspace(tree, name="1"):
 
 
 def desks_of(tree, ws="1"):
-	return find_all(workspace(tree, ws), lambda n: n.get("layout") == "desks")
+	return find_all(workspace(tree, ws), lambda n: n.get("desks"))
 
 
 def desk_names(tree, ws="1"):
@@ -294,7 +294,8 @@ def shape(node):
 	if node.get("pid"):
 		return node.get("name")
 	children = " ".join(shape(c) for c in node.get("nodes", []))
-	return "%s[%s]" % (node.get("layout"), children)
+	layout = "desks" if node.get("desks") else node.get("layout")
+	return "%s[%s]" % (layout, children)
 
 
 class SwayTestCase(unittest.TestCase):

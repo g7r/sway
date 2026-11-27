@@ -326,7 +326,8 @@ node and will have the following properties:
 |- layout
 :  string
 :  The node's layout. It can either be _splith_, _splitv_, _stacked_,
-   _tabbed_, _desks_, or _output_
+   _tabbed_, or _output_. A container with the _desks_ layout reports
+   _stacked_ and sets _desks_
 |- orientation
 :  string
 :  The node's orientation. It can be _vertical_, _horizontal_, or _none_
@@ -375,6 +376,9 @@ node and will have the following properties:
 :  object
 :  (Only containers and windows) The properties set by _prop set_ or
    _desk set_, as key-value strings. Omitted if there are none
+|- desks
+:  boolean
+:  (Only containers with the _desks_ layout) Always true
 |- desk
 :  object
 :  (Only desks) _name_ is the title of the desk in the sidebar, or null for an
@@ -1516,6 +1520,9 @@ available:
 |- 0x80000015
 :  input
 :  Sent when something related to input devices changes
+|- 0x8000001D
+:  prop
+:  Sent when a property of a container is set or removed
 |- 0x8000001E
 :  desk
 :  Sent when a change involving a desk occurs
@@ -1689,8 +1696,6 @@ The following change types are currently available:
 :  The window's urgency hint has changed status
 |- mark
 :  A mark has been added or removed from the window
-|- prop
-:  A property of the window has been set or removed
 
 
 *Example Event:*
@@ -1918,6 +1923,28 @@ The following change types are currently available:
 }
 ```
 
+## 0x8000001D. PROP
+
+Sent whenever a property of a container or window is set or removed by
+_prop_ or _desk_ commands. The event consists of a single object with the
+following properties:
+
+[- *PROPERTY*
+:- *DATA TYPE*
+:- *DESCRIPTION*
+|- change
+:  string
+:[ _set_ or _unset_
+|- key
+:  string
+:  The key of the property
+|- value
+:  string
+:  The new value, or null if the property was removed
+|- container
+:  object
+:  An object representing the container or window
+
 ## 0x8000001E. DESK
 
 Sent whenever a change involving a desk occurs. The event consists of a single
@@ -1944,8 +1971,6 @@ The following change types are currently available:
 :  The desk was focused
 |- rename
 :  The desk was renamed
-|- prop
-:  A property of the desk has been set or removed
 |- move
 :  The desk has moved within its desks container
 

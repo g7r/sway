@@ -349,6 +349,26 @@ void ipc_event_desk(struct sway_container *desk, const char *change) {
 	json_object_put(obj);
 }
 
+void ipc_event_prop(struct sway_container *con, const char *key,
+		const char *value) {
+	if (!ipc_has_event_listeners(IPC_EVENT_PROP)) {
+		return;
+	}
+	sway_log(SWAY_DEBUG, "Sending prop event for %s", key);
+	json_object *obj = json_object_new_object();
+	json_object_object_add(obj, "change",
+			json_object_new_string(value ? "set" : "unset"));
+	json_object_object_add(obj, "key", json_object_new_string(key));
+	json_object_object_add(obj, "value",
+			value ? json_object_new_string(value) : NULL);
+	json_object_object_add(obj, "container",
+			ipc_json_describe_node_recursive(&con->node));
+
+	const char *json_string = json_object_to_json_string(obj);
+	ipc_send_event(json_string, IPC_EVENT_PROP);
+	json_object_put(obj);
+}
+
 void ipc_event_barconfig_update(struct bar_config *bar) {
 	if (!ipc_has_event_listeners(IPC_EVENT_BARCONFIG_UPDATE)) {
 		return;
@@ -780,6 +800,8 @@ void ipc_client_handle_command(struct ipc_client *client, uint32_t payload_lengt
 				client->subscribed_events |= event_mask(IPC_EVENT_INPUT);
 			} else if (strcmp(event_type, "desk") == 0) {
 				client->subscribed_events |= event_mask(IPC_EVENT_DESK);
+			} else if (strcmp(event_type, "prop") == 0) {
+				client->subscribed_events |= event_mask(IPC_EVENT_PROP);
 			} else {
 				const char msg[] = "{\"success\": false}";
 				ipc_send_reply(client, payload_type, msg, strlen(msg));

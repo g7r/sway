@@ -56,6 +56,12 @@ void prop_styles_changed(void);
  */
 void container_props_changed(struct sway_container *con);
 
+/**
+ * Refreshes the container after one of its properties changed and reports
+ * the change over IPC.
+ */
+void container_prop_changed(struct sway_container *con, const char *key);
+
 bool container_props_urgent(struct sway_container *con);
 
 /**

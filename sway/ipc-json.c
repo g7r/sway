@@ -55,9 +55,10 @@ static const char *ipc_json_layout_description(enum sway_container_layout l) {
 	case L_TABBED:
 		return "tabbed";
 	case L_STACKED:
-		return "stacked";
 	case L_DESKS:
-		return "desks";
+		// Strict i3 clients reject unknown layouts, so desks containers pass
+		// for the stacked layout they behave like and carry a "desks" flag
+		return "stacked";
 	case L_NONE:
 		break;
 	}
@@ -763,6 +764,10 @@ static void ipc_json_describe_container(struct sway_container *c, json_object *o
 					json_object_new_string(prop->value));
 		}
 		json_object_object_add(object, "props", props);
+	}
+
+	if (container_is_desks(c)) {
+		json_object_object_add(object, "desks", json_object_new_boolean(true));
 	}
 
 	if (container_is_desk(c)) {

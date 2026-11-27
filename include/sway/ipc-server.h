@@ -16,6 +16,8 @@ void ipc_event_workspace(struct sway_workspace *old,
 		struct sway_workspace *new, const char *change);
 void ipc_event_window(struct sway_container *window, const char *change);
 void ipc_event_desk(struct sway_container *desk, const char *change);
+void ipc_event_prop(struct sway_container *con, const char *key,
+		const char *value);
 void ipc_event_barconfig_update(struct bar_config *bar);
 void ipc_event_bar_state_update(struct bar_config *bar);
 void ipc_event_mode(const char *mode, bool pango);
