@@ -12,6 +12,7 @@
 #include "sway/input/input-manager.h"
 #include "sway/input/seat.h"
 #include "sway/ipc-server.h"
+#include "sway/output.h"
 #include "sway/tree/arrange.h"
 #include "sway/tree/container.h"
 #include "sway/tree/desks.h"
@@ -42,6 +43,7 @@ struct placement_level {
 
 struct placement {
 	char *workspace;
+	char *output; // of the workspace, NULL if it had none
 	bool floating;
 	double x, y, width, height;
 	list_t *levels; // struct placement_level, from the view's parent up
@@ -96,6 +98,7 @@ static void placement_destroy(struct placement *placement) {
 	}
 	list_free(placement->levels);
 	free(placement->workspace);
+	free(placement->output);
 	free(placement);
 }
 
@@ -109,6 +112,9 @@ static struct placement *placement_create(struct sway_container *con) {
 		return NULL;
 	}
 	placement->workspace = strdup(ws->name);
+	if (ws->output) {
+		placement->output = strdup(ws->output->wlr_output->name);
+	}
 	placement->levels = create_list();
 	if (container_is_floating(con)) {
 		placement->floating = true;
@@ -522,6 +528,21 @@ static void restore_desk_name(struct sway_container *desk, const char *name) {
 	container_update_representation(desk);
 }
 
+// A workspace goes away with the last window on it unless it is visible, so
+// it is created again, on the same output if that is still enabled
+static struct sway_workspace *placement_workspace(struct placement *placement) {
+	struct sway_workspace *ws = workspace_by_name(placement->workspace);
+	if (ws) {
+		return ws;
+	}
+	struct sway_output *output = placement->output ?
+		output_by_name_or_id(placement->output) : NULL;
+	if (output && !output->enabled) {
+		output = NULL;
+	}
+	return workspace_create(output, placement->workspace);
+}
+
 struct placement_target {
 	int level;
 	struct sway_container *parent; // NULL for the workspace
@@ -534,7 +555,7 @@ static bool placement_find_target(struct session *session,
 	for (int i = 0; i < placement->levels->length; i++) {
 		struct placement_level *level = placement->levels->items[i];
 		if (level->parent_id == 0) {
-			struct sway_workspace *ws = workspace_by_name(placement->workspace);
+			struct sway_workspace *ws = placement_workspace(placement);
 			if (!ws) {
 				return false;
 			}
@@ -844,7 +865,7 @@ bool xdg_session_place_view(struct sway_view *view) {
 		return false;
 	}
 	if (placement->floating) {
-		struct sway_workspace *ws = workspace_by_name(placement->workspace);
+		struct sway_workspace *ws = placement_workspace(placement);
 		if (!ws) {
 			return false;
 		}
