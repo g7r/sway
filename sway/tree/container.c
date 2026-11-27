@@ -509,6 +509,13 @@ void container_destroy(struct sway_container *con) {
 	free(con);
 }
 
+static void forget_fullscreen(struct sway_workspace *ws, void *data) {
+	if (ws->fullscreen == data) {
+		ws->fullscreen = NULL;
+		node_set_dirty(&ws->node);
+	}
+}
+
 void container_begin_destroy(struct sway_container *con) {
 	if (con->view) {
 		ipc_event_window(con, "close");
@@ -519,7 +526,9 @@ void container_begin_destroy(struct sway_container *con) {
 	// seat code can find an appropriate new focus.
 	if (con->pending.fullscreen_mode == FULLSCREEN_WORKSPACE && con->pending.workspace) {
 		con->pending.workspace->fullscreen = NULL;
+		node_set_dirty(&con->pending.workspace->node);
 	}
+	root_for_each_workspace(forget_fullscreen, con);
 	if (con->scratchpad && con->pending.fullscreen_mode == FULLSCREEN_GLOBAL) {
 		container_fullscreen_disable(con);
 	}
@@ -1261,6 +1270,7 @@ static void container_fullscreen_workspace(struct sway_container *con) {
 
 	if (con->pending.workspace) {
 		con->pending.workspace->fullscreen = con;
+		node_set_dirty(&con->pending.workspace->node);
 		struct sway_seat *seat;
 		struct sway_workspace *focus_ws;
 		wl_list_for_each(seat, &server.input->seats, link) {
@@ -1323,6 +1333,7 @@ void container_fullscreen_disable(struct sway_container *con) {
 	if (con->pending.fullscreen_mode == FULLSCREEN_WORKSPACE) {
 		if (con->pending.workspace) {
 			con->pending.workspace->fullscreen = NULL;
+			node_set_dirty(&con->pending.workspace->node);
 			if (container_is_floating(con)) {
 				struct sway_output *output =
 					container_floating_find_output(con);
@@ -1541,6 +1552,7 @@ void container_detach(struct sway_container *child) {
 	if (child->pending.fullscreen_mode == FULLSCREEN_WORKSPACE &&
 			child->pending.workspace) {
 		child->pending.workspace->fullscreen = NULL;
+		node_set_dirty(&child->pending.workspace->node);
 	}
 	if (child->pending.fullscreen_mode == FULLSCREEN_GLOBAL) {
 		root->fullscreen_global = NULL;

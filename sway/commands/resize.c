@@ -51,6 +51,9 @@ struct sway_container *container_find_resize_parent(struct sway_container *con,
 
 	while (con) {
 		list_t *siblings = container_get_siblings(con);
+		if (!siblings) {
+			return NULL;
+		}
 		int index = container_sibling_index(con);
 		if (container_parent_layout(con) == parallel_layout &&
 				siblings->length > 1 && (allow_first || index > 0) &&

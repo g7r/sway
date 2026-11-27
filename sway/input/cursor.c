@@ -92,6 +92,11 @@ struct sway_node *node_at_coords(
 				}
 			}
 
+			if (con && con->node.destroying) {
+				// Still on screen until its transaction completes
+				*surface = NULL;
+				return NULL;
+			}
 			if (con && (!con->view || con->view->surface)) {
 				return &con->node;
 			}
