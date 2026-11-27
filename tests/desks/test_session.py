@@ -45,10 +45,11 @@ def tearDownModule():
 class Client:
 	def __init__(self, sway, args):
 		self.proc = subprocess.Popen([CLIENT] + list(args),
-			env=sway.client_env, stdout=subprocess.PIPE, text=True)
+			env=sway.client_env, stdout=subprocess.PIPE, bufsize=0)
 		sway.clients.append(self.proc)
 		self.selector = selectors.DefaultSelector()
 		self.selector.register(self.proc.stdout, selectors.EVENT_READ)
+		self.pending = b""
 		self.lines = []
 
 	def expect(self, prefix, timeout=5):
@@ -61,10 +62,12 @@ class Client:
 			if left <= 0 or not self.selector.select(left):
 				raise AssertionError("client did not print %r, got %r"
 					% (prefix, self.lines))
-			line = self.proc.stdout.readline()
-			if not line:
+			# Unbuffered, so that select() sees every line not read yet
+			data = os.read(self.proc.stdout.fileno(), 4096)
+			if not data:
 				raise AssertionError("client exited, got %r" % self.lines)
-			self.lines.append(line.rstrip("\n"))
+			*complete, self.pending = (self.pending + data).split(b"\n")
+			self.lines.extend(line.decode() for line in complete)
 
 	def session_id(self):
 		return self.expect("created ").split()[1]
