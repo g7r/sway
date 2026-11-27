@@ -1,4 +1,14 @@
-"""Run a headless sway from the build tree and drive it over IPC."""
+"""Run a headless sway from the build tree and drive it over IPC.
+
+Run from this directory, after building sway into ../../build:
+
+    python3 -m unittest
+
+Needs foot and grim. SWAYTEST_SWAY picks another sway binary (for example an
+ASan build), SWAYTEST_TMPDIR the directory for logs and screenshots, and
+SWAYTEST_KEEP=1 keeps them for passing tests too. test_fuzz takes
+SWAYTEST_SEED and SWAYTEST_STEPS.
+"""
 
 import json
 import os
