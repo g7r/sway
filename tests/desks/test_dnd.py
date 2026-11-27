@@ -82,6 +82,32 @@ class DragTest(SwayTestCase):
 		self.drag((320, th // 2), (640 + SIDEBAR // 2, th // 2))
 		self.assertEqual(self.ws_shape(), "splith[desks[tabbed[a w]]]")
 
+	def test_drop_on_window_hidden_before_redraw(self):
+		self.sway.spawn("a")
+		self.sway.spawn("b")
+		self.sway.cmd("layout splith")
+		self.settle()
+		a = self.sway.view("a")
+		b = self.sway.view("b")
+		title = (a["rect"]["x"] + a["rect"]["width"] // 2,
+			a["rect"]["y"] - a["deco_rect"]["height"] // 2)
+		center = (b["rect"]["x"] + b["rect"]["width"] // 2,
+			b["rect"]["y"] + b["rect"]["height"] // 2)
+		edge = (b["rect"]["x"] + b["rect"]["width"] - 5, center[1])
+		for end in (center, edge):
+			# One message, so the scene still shows b when the drag ends
+			self.sway.cmd("[title=b] move scratchpad; "
+				"seat seat0 cursor set %d %d; " % title +
+				"seat seat0 cursor press button1; "
+				"seat seat0 cursor set %d %d; " % (title[0], title[1] + 40) +
+				"seat seat0 cursor set %d %d; " % end +
+				"seat seat0 cursor release button1")
+			self.assertEqual(self.ws_shape(), "splith[a]")
+			self.sway.cmd("[title=b] scratchpad show; [title=b] floating disable")
+			self.sway.cmd("[title=a] focus")
+			self.assertEqual(self.ws_shape(), "splith[a b]")
+			self.settle()
+
 	def test_desk_does_not_swap_with_window(self):
 		self.two_desks()
 		th = self.title_height()

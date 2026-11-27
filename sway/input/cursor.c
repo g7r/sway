@@ -92,7 +92,7 @@ struct sway_node *node_at_coords(
 				}
 			}
 
-			if (con && con->node.destroying) {
+			if (con && (con->node.destroying || !con->pending.workspace)) {
 				// Still on screen until its transaction completes
 				*surface = NULL;
 				return NULL;
