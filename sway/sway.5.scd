@@ -222,6 +222,8 @@ set|plus|minus|toggle <amount>
 	*move up* and *move down* from anywhere in a desk move the whole desk
 	within the sidebar, unless the move stays inside the desk, and stop at the
 	ends of the list. A window goes to another desk with *move* *to desk*.
+	*focus up* and *focus down* wrap around the desks before they move to
+	another output.
 
 	Dragging a window onto a desk title in the sidebar moves it into that
 	desk, and dragging it below the titles moves it into a new desk.

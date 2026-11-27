@@ -150,6 +150,7 @@ static struct sway_node *node_get_in_direction_tiling(
 		struct sway_container *container, struct sway_seat *seat,
 		enum wlr_direction dir, bool descend) {
 	struct sway_container *wrap_candidate = NULL;
+	bool wrap_in_desks = false;
 	struct sway_container *current = container;
 	while (current) {
 		if (current->pending.fullscreen_mode == FULLSCREEN_WORKSPACE) {
@@ -189,13 +190,16 @@ static struct sway_node *node_get_in_direction_tiling(
 		if (can_move) {
 			if (desired < 0 || desired >= siblings->length) {
 				int len = siblings->length;
-				if (config->focus_wrapping != WRAP_NO && !wrap_candidate
-						&& len > 1) {
+				// The desks of a desks container take over the wrap from
+				// containers inside them
+				if (config->focus_wrapping != WRAP_NO && len > 1 &&
+						(!wrap_candidate || parent_layout == L_DESKS)) {
 					if (desired < 0) {
 						wrap_candidate = siblings->items[len-1];
 					} else {
 						wrap_candidate = siblings->items[0];
 					}
+					wrap_in_desks = parent_layout == L_DESKS;
 					if (config->focus_wrapping == WRAP_FORCE) {
 						return focus_inactive_view_or_self(seat, wrap_candidate);
 					}
@@ -213,10 +217,12 @@ static struct sway_node *node_get_in_direction_tiling(
 		current = current->pending.parent;
 	}
 
-	// Check a different output
+	// Check a different output, unless the focus can wrap around the desks
+	// of a desks container: up and down cycle through the sidebar whatever
+	// outputs surround it
 	struct sway_output *output = container->pending.workspace->output;
 	struct sway_output *new_output = output_get_in_direction(output, dir);
-	if ((config->focus_wrapping != WRAP_WORKSPACE ||
+	if (!wrap_in_desks && (config->focus_wrapping != WRAP_WORKSPACE ||
 				container->node.type == N_WORKSPACE) && new_output) {
 		return get_node_in_output_direction(new_output, dir);
 	}

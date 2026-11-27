@@ -114,6 +114,45 @@ class DesksTest(SwayTestCase):
 		self.sway.cmd("focus desk next")
 		self.assertEqual(focused(self.sway.tree())["name"], "a1")
 
+	def test_focus_wraps_in_desks_before_another_output(self):
+		self.sway.cmd("create_output")
+		self.sway.cmd("output HEADLESS-1 pos 0 1080; output HEADLESS-2 pos 0 0")
+		self.sway.cmd("focus output HEADLESS-1")
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("focus desk 1")
+		self.sway.cmd("focus up")
+		self.assertEqual(focused(self.sway.tree())["name"], "b")
+		self.sway.cmd("focus down")
+		self.assertEqual(focused(self.sway.tree())["name"], "a")
+
+	def test_focus_wraps_through_desks_from_a_split(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.spawn("c")
+		self.sway.cmd("layout splitv")
+		self.sway.cmd("focus down")
+		self.assertEqual(focused(self.sway.tree())["name"], "a")
+
+	def test_focus_up_prefers_window_above_desks(self):
+		self.sway.spawn("w")
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("[title=w] focus")
+		self.sway.cmd("layout splitv")
+		self.sway.cmd("[title=a] focus")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.assertEqual(self.ws_shape(),
+			"splitv[w desks[tabbed[a] tabbed[b]]]")
+		self.sway.cmd("focus desk 1")
+		self.sway.cmd("focus up")
+		self.assertEqual(focused(self.sway.tree())["name"], "w")
+
 	def test_move_up_down_reorders_desks(self):
 		self.sway.cmd("desk new")
 		self.sway.spawn("a")
