@@ -440,7 +440,7 @@ static void finalize_desk_drop(struct sway_seat *seat) {
 	} else {
 		container_detach(con);
 		struct sway_container *desk = e->desk_drop == DESK_DROP_NEW ?
-			desk_create(target) : target;
+			desk_create(target, target->pending.children->length) : target;
 		container_add_child(desk, con);
 		con->pending.width = con->pending.height = 0;
 		con->width_fraction = con->height_fraction = 0;

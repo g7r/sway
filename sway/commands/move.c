@@ -455,7 +455,7 @@ static struct sway_container *get_destination_desk(
 		return NULL;
 	}
 	if (strcasecmp(argv[0], "new") == 0) {
-		return desk_create(desks);
+		return desk_create(desks, desks->pending.children->length);
 	}
 	struct sway_container *current = container_get_desk(container);
 	if (!current || current->pending.parent != desks) {

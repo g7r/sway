@@ -144,10 +144,10 @@ void desks_wrap_view(struct sway_container *con) {
 	container_split(con, L_TABBED);
 }
 
-struct sway_container *desk_create(struct sway_container *desks) {
+struct sway_container *desk_create(struct sway_container *desks, int index) {
 	struct sway_container *desk = container_create(NULL);
 	desk->pending.layout = L_TABBED;
-	container_add_child(desks, desk);
+	container_insert_child(desks, desk, index);
 	ipc_event_desk(desk, "new");
 	return desk;
 }

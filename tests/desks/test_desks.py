@@ -52,6 +52,24 @@ class DesksTest(SwayTestCase):
 		self.assertEqual(self.ws_shape(),
 			"tabbed[desks[tabbed[a] tabbed[b] tabbed[c]]]")
 
+	def test_desk_new_top_puts_desk_first(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new")
+		self.sway.spawn("b")
+		self.sway.cmd("desk new --top")
+		self.sway.spawn("c")
+		self.assertEqual(self.ws_shape(),
+			"tabbed[desks[tabbed[c] tabbed[a] tabbed[b]]]")
+		self.assertEqual(self.focused_desk_name(), "c")
+
+	def test_desk_new_top_with_name(self):
+		self.sway.cmd("desk new")
+		self.sway.spawn("a")
+		self.sway.cmd("desk new --top Review")
+		self.assertEqual(desk_names(self.sway.tree()), ["Review", "a"])
+		self.assertEqual(self.focused_desk_name(), "Review")
+
 	def test_empty_desk_disappears_when_left(self):
 		self.sway.cmd("desk new")
 		self.sway.spawn("a")

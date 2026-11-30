@@ -113,11 +113,12 @@ They are expected to be used with *bindsym* or at runtime through *swaymsg*(1).
 *border* toggle
 	Cycles through the available border styles.
 
-*desk* new [<name>]
+*desk* new [--top] [<name>]
 	Creates an empty desk at the end of the desks container that holds the
 	focused container, or of the first desks container on the workspace, and
-	focuses it. Without any desks container on the workspace, a new one is
-	put where a new window would go. A _name_ is set as if by *desk rename*.
+	focuses it. With _--top_, the desk goes to the top of the sidebar instead.
+	Without any desks container on the workspace, a new one is put where a new
+	window would go. A _name_ is set as if by *desk rename*.
 
 	An empty desk lives while it is focused, or while a command run by *exec*
 	from it has not opened its window yet. The next window opens in it, so

@@ -5,7 +5,8 @@ import unittest
 from swaytest import SwayTestCase
 
 COMMANDS = [
-	"desk new", "desk new named", "desk rename", "desk rename other",
+	"desk new", "desk new named", "desk new --top", "desk rename",
+	"desk rename other",
 	"focus up", "focus down", "focus left", "focus right",
 	"focus parent", "focus child", "focus desk next", "focus desk prev",
 	"focus desk 1", "focus desk 2",

@@ -59,7 +59,7 @@ struct sway_container *desks_find_desk(struct sway_container *desks,
  */
 void desks_wrap_view(struct sway_container *con);
 
-struct sway_container *desk_create(struct sway_container *desks);
+struct sway_container *desk_create(struct sway_container *desks, int index);
 
 /**
  * An empty desk lives while a seat focuses it or a pending launch waits for

@@ -15,7 +15,7 @@
 #include "stringop.h"
 
 static const char expected_syntax[] =
-	"Expected 'desk new [<name>]' or 'desk rename [<name>]' or "
+	"Expected 'desk new [--top] [<name>]' or 'desk rename [<name>]' or "
 	"'desk set <key> <value>|next|prev' or 'desk unset <key>' or "
 	"'desk sidebar toggle|show|hide|width <px>'";
 
@@ -54,6 +54,10 @@ static struct cmd_results *desk_new(int argc, char **argv) {
 	if (!ws) {
 		return cmd_results_new(CMD_FAILURE, "No workspace for the desk");
 	}
+	bool top = argc > 0 && strcmp(argv[0], "--top") == 0;
+	if (top) {
+		--argc; ++argv;
+	}
 
 	struct sway_container *desks = container_get_desks(con);
 	if (!desks) {
@@ -73,7 +77,8 @@ static struct cmd_results *desk_new(int argc, char **argv) {
 		}
 	}
 
-	struct sway_container *desk = desk_create(desks);
+	struct sway_container *desk =
+		desk_create(desks, top ? 0 : desks->pending.children->length);
 	if (argc > 0) {
 		desk->desk_name = join_args(argv, argc);
 		container_update_representation(desk);
