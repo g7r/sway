@@ -122,6 +122,10 @@ class Sway:
 			"WLR_LIBINPUT_NO_DEVICES": "1",
 			"WLR_HEADLESS_OUTPUTS": "1",
 			"SWAYSOCK": self.sock_path,
+			# Each instance gets the first free wayland-N name, the one the
+			# previous instance had. A window that instance's exec opened late
+			# would connect to this one if both lived in the same directory.
+			"XDG_RUNTIME_DIR": self.sock_dir,
 			# Keeps the saved XDG sessions inside the test
 			"XDG_STATE_HOME": os.path.join(tmpdir, "state"),
 		})
